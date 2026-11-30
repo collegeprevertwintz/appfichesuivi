@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decoder, estExportKosmos, lireExportKosmos } from '../src/imports/kosmos'
 import { appliquerEdt, nomAffiche, referentielVide } from '../src/imports/referentiel'
 import { elevesDeSeance, indexSemaine, jourSansCours, seancesDuJour } from '../src/shared/edt'
+import { equipeDeLEleve } from '../src/shared/fiches'
 import { exportKosmos } from './fixtures'
 
 const edt = () => lireExportKosmos(exportKosmos())
@@ -73,5 +74,17 @@ describe('import emploi du temps MBN (XML Kosmos)', () => {
   it('met en forme les noms', () => {
     expect(nomAffiche('DE LA FONTAINE MARIE-ÈVE')).toBe('De La Fontaine Marie-Ève')
     expect(nomAffiche("N'DIAYE  AWA")).toBe("N'Diaye Awa")
+  })
+
+  it("équipe d'un élève pour une fiche : profs et créneaux communs, aménagements compris", () => {
+    const ref = appliquerEdt(referentielVide(), edt(), 'e.xml')
+    const nom = (id: string) => ref.profs.find((p) => p.id === id)!.libelle
+    const lea = ref.eleves.find((e) => e.prenom === 'Léa')!
+    const zoe = ref.eleves.find((e) => e.prenom === 'Zoé')!
+    expect(equipeDeLEleve(lea, ref, 12).map((x) => [nom(x.profId), x.cours.map((c) => c.matiere)])).toEqual([
+      ['DURAND Anne-Sophie', ['ALLEMAND LV2']],
+      ['MARTIN Paul', ['MATHEMATIQUES']]
+    ])
+    expect(equipeDeLEleve(zoe, ref, 12)).toEqual([]) // dispensée de maths, pas en allemand
   })
 })

@@ -97,4 +97,17 @@ describe('API', () => {
     expect((await connexion('gestion', 'direction-secrete')).rep.statut).toBe(401)
     expect((await connexion('gestion', 'nouvelle-direction')).rep.statut).toBe(200)
   })
+
+  it('fiches : écriture direction et PP délégués, pas les professeurs', async () => {
+    const dir = ((await connexion('gestion', 'direction-secrete')).rep.corps as any).jeton
+    await appel('PUT', 'role', { role: 'pp', secret: await role('delegues-pp', cle) }, dir)
+    const pp = ((await connexion('pp', 'delegues-pp')).rep.corps as any).jeton
+    const prof = ((await connexion('prof', 'profs2026')).rep.corps as any).jeton
+    expect((await appel('PUT', 'fiches', { version: 0, donnees: 'f1' }, prof)).statut).toBe(403)
+    expect((await appel('PUT', 'fiches', { version: 0, donnees: 'f1' }, pp)).corps).toEqual({ version: 1 })
+    expect((await appel('PUT', 'fiches', { version: 1, donnees: 'f2' }, dir)).corps).toEqual({ version: 2 })
+    expect((await appel('PUT', 'referentiel', { version: 0, donnees: 'r' }, pp)).statut).toBe(403)
+    expect((await appel('GET', 'fiches', undefined, prof)).corps).toEqual({ version: 2, donnees: 'f2' })
+    expect((await appel('GET', 'inconnu', undefined, prof)).statut).toBe(404)
+  })
 })

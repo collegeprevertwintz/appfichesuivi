@@ -132,19 +132,41 @@ export function seancesDuJour(iso: string, cours: CoursEdt[], seances: SeanceEdt
   return [...reguliers, ...ponctuels].sort((a, b) => a.debut.localeCompare(b.debut))
 }
 
-/** Élèves attendus à une séance : classes entières, ou membres des groupes ; aménagements individuels pris en compte. */
-export function elevesDeSeance<E extends { classe: string | null; groupes: string[]; amenagements: AmenagementEdt[] }>(
-  seance: Pick<SeanceDuJour, 'coursId' | 'classes' | 'groupes'>,
-  eleves: E[],
-  semaine: number
-): E[] {
-  return eleves.filter((e) => {
-    const am = e.amenagements.filter((a) => semaine >= a.debut && semaine <= a.fin)
-    if (seance.coursId && am.some((a) => a.ajoutes.includes(seance.coursId!))) return true
-    const membre = seance.groupes.length ? e.groupes.some((g) => seance.groupes.includes(g)) : !!e.classe && seance.classes.includes(e.classe)
-    if (!membre) return false
-    return !(seance.coursId && am.some((a) => a.retires.includes(seance.coursId!)))
-  })
+export interface ParticipantEdt {
+  classe: string | null
+  groupes: string[]
+  amenagements: AmenagementEdt[]
+}
+
+/** L'élève suit-il ce cours cette semaine-là ? Classe entière, ou membre d'un groupe ; aménagements individuels pris en compte. */
+export function participe(e: ParticipantEdt, seance: Pick<SeanceDuJour, 'coursId' | 'classes' | 'groupes'>, semaine: number): boolean {
+  const am = e.amenagements.filter((a) => semaine >= a.debut && semaine <= a.fin)
+  if (seance.coursId && am.some((a) => a.ajoutes.includes(seance.coursId!))) return true
+  const membre = seance.groupes.length ? e.groupes.some((g) => seance.groupes.includes(g)) : !!e.classe && seance.classes.includes(e.classe)
+  if (!membre) return false
+  return !(seance.coursId && am.some((a) => a.retires.includes(seance.coursId!)))
+}
+
+/** Élèves attendus à une séance. */
+export function elevesDeSeance<E extends ParticipantEdt>(seance: Pick<SeanceDuJour, 'coursId' | 'classes' | 'groupes'>, eleves: E[], semaine: number): E[] {
+  return eleves.filter((e) => participe(e, seance, semaine))
+}
+
+/** Cours hebdomadaires suivis par un élève (semaine donnée pour les aménagements), triés par jour et heure. */
+export function coursDeLEleve(e: ParticipantEdt, cours: CoursEdt[], semaine: number): CoursEdt[] {
+  return cours
+    .filter((c) => c.semaines.includes('1') && participe(e, { coursId: c.id, classes: c.classes, groupes: c.groupes }, semaine))
+    .sort((a, b) => a.jour - b.jour || a.debut.localeCompare(b.debut))
+}
+
+/** Fréquence lisible d'un cours : « chaque semaine », « une semaine sur deux »… */
+export function frequence(c: Pick<CoursEdt, 'semaines'>): string {
+  const actives = [...c.semaines].filter((x) => x === '1').length
+  const total = c.semaines.length || 1
+  const ratio = actives / total
+  if (ratio > 0.7) return ''
+  if (ratio > 0.3) return 'une semaine sur deux'
+  return 'certaines semaines'
 }
 
 /** Normalisation d'un nom pour rapprocher « GOEPFERT ANNE SOPHIE » et « Goepfert Anne-Sophie ». */

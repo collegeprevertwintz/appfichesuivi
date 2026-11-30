@@ -30,6 +30,15 @@ interface Installation {
 }
 
 const ROLES: Role[] = ['gestion', 'pp', 'prof']
+
+/**
+ * Blocs chiffrés stockés tels quels. Lecture : tout profil connecté. Écriture : profils listés.
+ * Chaque écriture précise la version lue : deux postes ne peuvent pas s'écraser mutuellement.
+ */
+const BLOCS: Record<string, Role[]> = {
+  referentiel: ['gestion'],
+  fiches: ['gestion', 'pp']
+}
 const MAX_BLOC = 4_000_000
 
 class ErreurHttp extends Error {
@@ -106,6 +115,24 @@ async function router(q: Requete, m: string, route: string, corps: any, entetes:
   const i = await lireInstallation(q)
   const ok = (c: unknown = { ok: true }): Reponse => ({ statut: 200, corps: c })
 
+  if (Object.hasOwn(BLOCS, route) && (m === 'GET' || m === 'PUT')) {
+    if (m === 'GET') {
+      session(i, entetes)
+      const [l] = await q(`SELECT donnees, version FROM blocs WHERE nom = $1`, [route])
+      return ok(l ? { version: l.version, donnees: l.donnees } : { version: 0, donnees: null })
+    }
+    session(i, entetes, ...BLOCS[route])
+    if (!chaine(corps.donnees, MAX_BLOC)) refuser(413, 'Données manquantes ou trop volumineuses.')
+    if (!Number.isInteger(corps.version) || corps.version < 0) refuser(400, 'Version manquante.')
+    const v = corps.version as number
+    const r =
+      v === 0
+        ? await q(`INSERT INTO blocs (nom, donnees, version) VALUES ($1, $2, 1) ON CONFLICT (nom) DO NOTHING RETURNING version`, [route, corps.donnees])
+        : await q(`UPDATE blocs SET donnees = $2, version = version + 1, modifie_le = now() WHERE nom = $1 AND version = $3 RETURNING version`, [route, corps.donnees, v])
+    if (!r.length) refuser(409, "Les données ont été modifiées depuis un autre poste : rechargez la page avant d'enregistrer.")
+    return ok({ version: r[0].version })
+  }
+
   switch (`${m} ${route}`) {
     case 'GET etat':
       return ok(etatPublic(i))
@@ -157,25 +184,6 @@ async function router(q: Requete, m: string, route: string, corps: any, entetes:
     case 'GET session': {
       const j = session(i, entetes)
       return ok({ role: j.r, expire: j.exp, etablissement: i!.etablissement })
-    }
-
-    case 'GET referentiel': {
-      session(i, entetes)
-      const [l] = await q(`SELECT donnees, version FROM blocs WHERE nom = 'referentiel'`)
-      return ok(l ? { version: l.version, donnees: l.donnees } : { version: 0, donnees: null })
-    }
-
-    case 'PUT referentiel': {
-      session(i, entetes, 'gestion')
-      if (!chaine(corps.donnees, MAX_BLOC)) refuser(413, 'Données manquantes ou trop volumineuses.')
-      if (!Number.isInteger(corps.version) || corps.version < 0) refuser(400, 'Version manquante.')
-      const v = corps.version as number
-      const r =
-        v === 0
-          ? await q(`INSERT INTO blocs (nom, donnees, version) VALUES ('referentiel', $1, 1) ON CONFLICT (nom) DO NOTHING RETURNING version`, [corps.donnees])
-          : await q(`UPDATE blocs SET donnees = $1, version = version + 1, modifie_le = now() WHERE nom = 'referentiel' AND version = $2 RETURNING version`, [corps.donnees, v])
-      if (!r.length) refuser(409, "Les données ont été modifiées depuis un autre poste : rechargez la page avant d'enregistrer.")
-      return ok({ version: r[0].version })
     }
 
     case 'PUT role': {

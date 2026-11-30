@@ -11,7 +11,7 @@ ne stocke que des données illisibles et ne connaît aucun mot de passe.
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Socle, chiffrement, 3 mots de passe, import de l'emploi du temps MBN (XML) | ✅ |
-| 2 | Création des fiches (direction ou PP délégués) | à venir |
+| 2 | Création des fiches (direction ou PP délégués) : élèves, professeurs déduits de l'emploi du temps, objectif, dates | ✅ |
 | 3 | Saisie professeur sur téléphone (QR code, cours en cours, tendance) | à venir |
 | 4 | Synthèses, PDF hebdomadaire familles, purge annuelle avec archive PDF | à venir |
 

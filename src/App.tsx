@@ -73,10 +73,7 @@ export function App() {
 
   return (
     <Cadre etablissement={etat.etablissement} role={LIBELLES_ROLES[session.role]} onSortir={() => void sortir()} large={session.role !== 'prof'}>
-      {session.role === 'gestion' && <EspaceGestion etat={etat} session={session} onEtatChange={setEtat} onSortir={sortir} />}
-      {session.role === 'pp' && (
-        <Alerte type="info">Connexion réussie. La création des fiches de suivi par les professeurs principaux délégués arrive à l'étape 2.</Alerte>
-      )}
+      {session.role !== 'prof' && <EspaceGestion etat={etat} session={session} onEtatChange={setEtat} onSortir={sortir} />}
       {session.role === 'prof' && <Alerte type="info">Connexion réussie. La saisie sur téléphone arrive à l'étape 3.</Alerte>}
     </Cadre>
   )
