@@ -34,25 +34,34 @@ fi
 git diff --cached --quiet || git commit -q -m "Étape 1 : socle, chiffrement, imports SIECLE et EDT MBN" || fail "L'enregistrement (commit) a échoué."
 
 # 3. Dépôt GitHub (privé)
-if ! git remote get-url origin >/dev/null 2>&1; then
+git remote get-url origin >/dev/null 2>&1 && git remote set-url origin "$URL" || git remote add origin "$URL"
+echo "→ Vérification du dépôt sur GitHub…"
+if GIT_TERMINAL_PROMPT=0 git ls-remote origin >/dev/null 2>&1; then
+  echo "   Le dépôt existe déjà."
+else
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    echo "→ Création du dépôt privé sur GitHub…"
-    gh repo create "$DEPOT" --private --description "Fiches de suivi des élèves" >/dev/null 2>&1 || echo "ℹ️  Le dépôt existe peut-être déjà : on continue."
-  else
-    echo
-    echo "Le dépôt doit être créé sur github.com (privé, VIDE, sans README)."
-    echo "La page de création va s'ouvrir avec le bon nom : cliquez sur « Create repository »."
-    open "https://github.com/new?name=AppFicheSuivi&visibility=private&description=Fiches%20de%20suivi%20des%20%C3%A9l%C3%A8ves" 2>/dev/null
-    read -r -p "Appuyez sur Entrée une fois le dépôt créé… " _
+    echo "→ Création du dépôt privé avec l'outil gh…"
+    gh repo create "$DEPOT" --private --description "Fiches de suivi des élèves" || echo "⚠️  gh n'a pas pu créer le dépôt : on passe par la page web."
   fi
-  git remote add origin "$URL" || fail "Adresse refusée par Git."
+  if ! GIT_TERMINAL_PROMPT=0 git ls-remote origin >/dev/null 2>&1; then
+    echo
+    echo "👉 Le dépôt n'existe pas encore sur GitHub. Une page va s'ouvrir dans votre navigateur :"
+    echo "   vérifiez que le nom est « AppFicheSuivi », laissez « Private », NE cochez PAS « Add a README »,"
+    echo "   puis cliquez sur « Create repository ». (Si GitHub dit que le dépôt existe déjà, fermez simplement la page.)"
+    open "https://github.com/new?name=AppFicheSuivi&visibility=private" 2>/dev/null
+    echo
+    read -r -p "Quand c'est fait, revenez ici et appuyez sur Entrée… " _
+  fi
 fi
 
 # 4. Envoi
-echo "→ Envoi vers GitHub…"
-git push -u origin main || fail "L'envoi a échoué. Causes fréquentes : identifiants GitHub non saisis (utilisez un « Personal access token » comme mot de passe), ou dépôt non vide."
+echo "→ Envoi vers GitHub (si une fenêtre demande vos identifiants : votre nom d'utilisateur GitHub,"
+echo "  et comme mot de passe un « Personal access token » créé sur github.com/settings/tokens)…"
+if ! git push -u origin main; then
+  fail "L'envoi a échoué. Copiez les lignes ci-dessus (en anglais) et envoyez-les à Claude."
+fi
 
 echo
-echo "✅ Dépôt créé et envoyé : https://github.com/$DEPOT"
+echo "✅ Code envoyé : https://github.com/$DEPOT"
 echo "Étape suivante : importez-le sur vercel.com (voir README.md, « Mise en ligne »)."
 pause
