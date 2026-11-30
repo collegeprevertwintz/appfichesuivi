@@ -5,7 +5,7 @@ import { enregistrerSaisie, saisiesDuJour, saisiesDuProf, supprimerSaisie } from
 import type { Session } from '../../lib/session'
 import { useDonnees } from '../../lib/useDonnees'
 import { ajouterJours, enMinutes, jourSansCours, type SeanceDuJour } from '../../shared/edt'
-import { aujourdhui, AVANCE, fichesDeLaClasse, fichesDeLaSeance, publicDe, seanceCourante, seancesDuProf, type Fiche } from '../../shared/fiches'
+import { aujourdhui, AVANCE, fichesDeLaClasse, fichesDeLaSeance, publicDe, seanceAProposer, seancesDuProf, type Fiche } from '../../shared/fiches'
 import type { EleveRef, ProfRef, Referentiel } from '../../shared/types'
 import type { Saisie } from '../../shared/saisies'
 import { CarteEleve } from './CarteEleve'
@@ -67,6 +67,7 @@ export function EspaceProf({ session }: { session: Session }) {
       fiches={d.fiches.fiches}
       prof={prof}
       recharger={d.recharger}
+      rechargerFiches={d.rechargerFiches}
       onChangerProf={() => {
         ecrireProf(null)
         setProfId(null)
@@ -115,6 +116,7 @@ function Saisies({
   fiches,
   prof,
   recharger,
+  rechargerFiches,
   onChangerProf
 }: {
   cle: CryptoKey
@@ -122,6 +124,7 @@ function Saisies({
   fiches: Fiche[]
   prof: ProfRef
   recharger: () => Promise<void>
+  rechargerFiches: () => Promise<void>
   onChangerProf: () => void
 }) {
   const [maintenant, setMaintenant] = useState(() => new Date())
@@ -137,7 +140,6 @@ function Saisies({
   const dernierChargement = useRef(Date.now())
 
   const seances = useMemo(() => seancesDuProf(jour, prof.id, ref), [jour, prof.id, ref])
-  const courante = seanceCourante(seances, minutes)
 
   const chargerSaisies = useCallback(async () => {
     setErreur(null)
@@ -154,6 +156,19 @@ function Saisies({
     void chargerSaisies()
   }, [chargerSaisies])
 
+  /** Saisies et fiches toujours relues ; emploi du temps (plus lourd) au plus toutes les 30 minutes. */
+  const actualiser = useCallback(async () => {
+    await chargerSaisies()
+    try {
+      if (Date.now() - dernierChargement.current > 30 * 60_000) {
+        dernierChargement.current = Date.now()
+        await recharger()
+      } else await rechargerFiches()
+    } catch (e) {
+      setErreur(message(e))
+    }
+  }, [chargerSaisies, recharger, rechargerFiches])
+
   // Le téléphone reste souvent ouvert d'un cours à l'autre : au retour sur la page, on se recale sur l'heure.
   useEffect(() => {
     const tic = setInterval(() => setMaintenant(new Date()), 60_000)
@@ -162,21 +177,28 @@ function Saisies({
       setMaintenant(new Date())
       setChoix(null)
       setManuel(false)
-      void chargerSaisies()
-      if (Date.now() - dernierChargement.current > 30 * 60_000) {
-        dernierChargement.current = Date.now()
-        void recharger()
-      }
+      void actualiser()
     }
     document.addEventListener('visibilitychange', retour)
     return () => {
       clearInterval(tic)
       document.removeEventListener('visibilitychange', retour)
     }
-  }, [chargerSaisies, recharger])
+  }, [actualiser])
 
   const nomProf = useMemo(() => new Map(ref.profs.map((p) => [p.id, p.libelle])), [ref.profs])
-  const choisi = choix ?? courante?.id ?? null
+  // élèves suivis et déjà notés, par cours du jour
+  const suivis = useMemo(() => {
+    const m = new Map<string, { total: number; faits: number }>()
+    for (const s of seances) {
+      const items = fichesDeLaSeance(s, prof.id, ref, fiches, jour)
+      const faits = items.filter((x) => duJour?.some((d) => d.seanceId === s.id && d.eleveId === x.eleve.id && d.profId === prof.id)).length
+      m.set(s.id, { total: items.length, faits })
+    }
+    return m
+  }, [seances, prof.id, ref, fiches, jour, duJour])
+  const parDefaut = seanceAProposer(seances, minutes, (s) => suivis.get(s.id) ?? { total: 0, faits: 0 })
+  const choisi = choix ?? parDefaut?.id ?? null
 
   const contexte: Contexte | null = useMemo(() => {
     if (!choisi) return null
@@ -228,8 +250,7 @@ function Saisies({
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Vos cours aujourd'hui">
           {seances.map((s) => {
             const futur = enMinutes(s.debut) - AVANCE > minutes
-            const items = fichesDeLaSeance(s, prof.id, ref, fiches, jour)
-            const faits = items.filter((x) => duJour?.some((d) => d.seanceId === s.id && d.eleveId === x.eleve.id && d.profId === prof.id)).length
+            const { total, faits } = suivis.get(s.id) ?? { total: 0, faits: 0 }
             const actif = !manuel && choisi === s.id
             return (
               <button
@@ -249,11 +270,9 @@ function Saisies({
               >
                 <div className="font-semibold">{h(s.debut)}</div>
                 <div className={cx('max-w-28 truncate text-xs', actif ? 'text-white/80' : 'text-slate-500')}>{publicDe(s) || s.matiere}</div>
-                {items.length > 0 && (
-                  <div className={cx('text-xs font-medium', actif ? 'text-white' : faits === items.length ? 'text-emerald-700' : 'text-amber-700')}>
-                    {faits}/{items.length} {faits === items.length ? '✓' : ''}
-                  </div>
-                )}
+                <div className={cx('text-xs font-medium', actif ? 'text-white' : !total ? 'text-slate-400' : faits === total ? 'text-emerald-700' : 'text-amber-700')}>
+                  {total ? `${faits}/${total} ${faits === total ? '✓' : ''}` : 'aucun suivi'}
+                </div>
               </button>
             )
           })}
@@ -290,7 +309,23 @@ function Saisies({
             )}
           </div>
           {!duJour && !erreur && <p className="text-slate-500">Chargement des saisies…</p>}
-          {duJour && !contexte.items.length && <p className="rounded-xl bg-white p-4 text-slate-600 shadow-sm">Aucun élève suivi dans ce cours. Bonne heure !</p>}
+          {duJour && !contexte.items.length && (
+            <div className="rounded-xl bg-white p-4 text-slate-600 shadow-sm">
+              <p>Aucun élève suivi dans ce cours.</p>
+              {seances.some((s) => s.id !== contexte.seanceId && suivis.get(s.id)?.total) && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  Élèves suivis aujourd'hui :
+                  {seances
+                    .filter((s) => s.id !== contexte.seanceId && suivis.get(s.id)?.total && enMinutes(s.debut) - AVANCE <= minutes)
+                    .map((s) => (
+                      <Bouton key={s.id} variante="secondaire" className="!min-h-9 !px-3 text-sm" onClick={() => { setManuel(false); setChoix(s.id) }}>
+                        {h(s.debut)} · {titreSeance(s)}
+                      </Bouton>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
           {duJour &&
             contexte.items.map(({ fiche, eleve }) => (
               <CarteEleve
@@ -322,7 +357,7 @@ function Saisies({
       />
 
       <div className="flex justify-center pt-2">
-        <Bouton variante="discret" className="text-sm" onClick={() => void chargerSaisies()}>
+        <Bouton variante="discret" className="text-sm" onClick={() => void actualiser()}>
           <RefreshCw className="size-3.5" /> Actualiser
         </Bouton>
       </div>

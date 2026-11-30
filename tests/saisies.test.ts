@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lireExportKosmos } from '../src/imports/kosmos'
 import { appliquerEdt, referentielVide } from '../src/imports/referentiel'
-import { fichesDeLaClasse, fichesDeLaSeance, seanceCourante, seancesDuProf, type Fiche } from '../src/shared/fiches'
+import { fichesDeLaClasse, fichesDeLaSeance, seanceAProposer, seanceCourante, seancesDuProf, type Fiche } from '../src/shared/fiches'
 import { tendance, type Saisie } from '../src/shared/saisies'
 import { exportKosmos } from './fixtures'
 
@@ -31,6 +31,15 @@ describe('saisie professeur', () => {
     expect(seanceCourante(s, 11 * 60)?.id).toBe('c1@2026-11-24') // rattrapage plus tard
     const d = seancesDuProf('2026-11-24', prof('DURAND'), ref)
     expect(seanceCourante(d, 9 * 60 + 30)?.id).toBe('c2@2026-11-24')
+  })
+
+  it("cours ouvert par défaut : en fin de journée, le dernier cours où il reste un élève à noter", () => {
+    const s = seancesDuProf('2026-11-24', prof('DURAND'), ref).concat(seancesDuProf('2026-11-24', prof('MARTIN'), ref)).sort((a, b) => a.debut.localeCompare(b.debut))
+    const suivis = (t: number, f: number) => (x: { id: string }) => (x.id.startsWith('c1') ? { total: t, faits: f } : { total: 0, faits: 0 })
+    // 20h : le cours de 09h00 n'a aucun suivi, celui de 08h05 a un élève à noter
+    expect(seanceAProposer(s, 20 * 60, suivis(1, 0))?.id).toBe('c1@2026-11-24')
+    expect(seanceAProposer(s, 20 * 60, suivis(1, 1))?.id).toBe('c1@2026-11-24')
+    expect(seanceAProposer(s, 20 * 60, suivis(0, 0))?.id).toBe('c2@2026-11-24')
   })
 
   it('élèves suivis présents : fiche du professeur, groupes, aménagements, séance ponctuelle', () => {

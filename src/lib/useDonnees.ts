@@ -9,6 +9,8 @@ export interface Donnees {
   fiches: Fiches | null
   erreur: string | null
   recharger: () => Promise<void>
+  /** relit seulement les fiches (petit bloc) : pour voir aussitôt une fiche créée par la direction */
+  rechargerFiches: () => Promise<void>
   enregistrerRef: (r: Referentiel) => Promise<void>
   enregistrerFiches: (f: Fiches) => Promise<void>
 }
@@ -35,6 +37,12 @@ export function useDonnees(cle: CryptoKey): Donnees {
     void recharger()
   }, [recharger])
 
+  const rechargerFiches = useCallback(async () => {
+    const f = await chargerFiches(cle)
+    versions.current.fiches = f.version
+    setFiches(f)
+  }, [cle])
+
   const enregistrerRef = useCallback(
     async (r: Referentiel) => {
       const version = await enregistrerReferentiel(cle, r, versions.current.ref)
@@ -53,5 +61,5 @@ export function useDonnees(cle: CryptoKey): Donnees {
     [cle]
   )
 
-  return { ref: ref?.valeur ?? null, fiches: fiches?.valeur ?? null, erreur, recharger, enregistrerRef, enregistrerFiches: enregistrerF }
+  return { ref: ref?.valeur ?? null, fiches: fiches?.valeur ?? null, erreur, recharger, rechargerFiches, enregistrerRef, enregistrerFiches: enregistrerF }
 }

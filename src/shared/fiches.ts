@@ -62,6 +62,24 @@ export function seanceCourante(seances: SeanceDuJour[], minutes: number): Seance
   return enCours.at(-1) ?? commencees.at(-1) ?? null
 }
 
+/**
+ * Cours ouvert par défaut. Le cours en cours s'il a des élèves suivis ; sinon (entre deux cours, en fin de journée,
+ * ou cours sans élève suivi) le dernier cours commencé où il reste des élèves à noter, puis le dernier avec des élèves suivis.
+ */
+export function seanceAProposer(seances: SeanceDuJour[], minutes: number, suivis: (s: SeanceDuJour) => { total: number; faits: number }): SeanceDuJour | null {
+  const commencees = seances.filter((s) => enMinutes(s.debut) - AVANCE <= minutes)
+  const enCours = commencees.filter((s) => minutes < enMinutes(s.fin)).at(-1)
+  if (enCours && suivis(enCours).total) return enCours
+  const passees = [...commencees].reverse()
+  return (
+    passees.find((s) => { const x = suivis(s); return x.faits < x.total }) ??
+    passees.find((s) => suivis(s).total > 0) ??
+    enCours ??
+    passees[0] ??
+    null
+  )
+}
+
 /** Libellé court du public d'un cours : « 6E1 », « 6E1, 6E2 · groupe ALL ». */
 export function publicDe(s: Pick<SeanceDuJour, 'classes' | 'groupes'>): string {
   return [s.classes.join(', '), s.groupes.length ? s.groupes.join(', ') : ''].filter(Boolean).join(' · ')
