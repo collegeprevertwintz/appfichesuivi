@@ -1,22 +1,26 @@
 /**
- * Construction du référentiel de l'établissement à partir des imports.
- * Chaque import remplace sa partie (élèves, nomenclature ou emploi du temps) en gardant les identifiants internes
- * déjà attribués : les fiches et les saisies restent rattachées au bon élève ou au bon professeur après un nouvel import.
+ * Construction du référentiel de l'établissement à partir de l'export XML de l'emploi du temps MBN :
+ * élèves (avec groupes et aménagements), professeurs, cours, séances ponctuelles et calendrier.
+ * Les identifiants internes sont conservés d'un import à l'autre : fiches et saisies restent rattachées
+ * au bon élève et au bon professeur.
  */
-import { REGLAGES_EDT_DEFAUT, nomNormalise, type CoursEdt } from '../shared/edt'
+import { nomNormalise } from '../shared/edt'
 import type { EleveRef, ProfRef, Referentiel } from '../shared/types'
-import { lireExportCours } from './edtMbn'
-import type { EleveLu, NomenclatureLue, SiecleLu } from './siecle'
+import type { EdtLu } from './kosmos'
 
 const nouvelId = () => crypto.randomUUID()
-const maintenant = () => new Date().toISOString()
 const trier = (l: string[]) => [...new Set(l)].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }))
 
 export function referentielVide(): Referentiel {
-  return { version: 1, uai: null, annee: null, imports: {}, eleves: [], profs: [], cours: [], classes: [], mefs: {}, reglages: { ...REGLAGES_EDT_DEFAUT } }
+  return { version: 3, uai: null, import: null, eleves: [], profs: [], cours: [], seances: [], classes: [], calendrier: null }
 }
 
-/** « DUPONT JEAN-MARC » → « Dupont Jean-Marc » ; « DE LA FONTAINE MARIE » → « De La Fontaine Marie ». */
+/** Remet à niveau un référentiel enregistré par une version précédente de l'application (il faut alors réimporter). */
+export function migrer(r: Partial<Referentiel> & { version?: number }): Referentiel {
+  return r.version === 3 ? (r as Referentiel) : referentielVide()
+}
+
+/** « dupont jean-marc » → « Dupont Jean-Marc ». */
 export function nomAffiche(s: string): string {
   return s
     .trim()
@@ -25,91 +29,62 @@ export function nomAffiche(s: string): string {
     .replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, l: string) => sep + l.toUpperCase())
 }
 
-function classes(ref: Pick<Referentiel, 'eleves' | 'cours'>): string[] {
-  return trier([...ref.eleves.map((e) => e.classe).filter((c): c is string => !!c), ...ref.cours.flatMap((c) => c.classes)])
-}
+const cleEleve = (e: { nom: string; prenom: string; dateNaissance: string | null }) => `${nomNormalise(e.nom)}|${nomNormalise(e.prenom)}|${e.dateNaissance ?? ''}`
 
-function formation(mef: string | null, mefs: Record<string, string>): string | null {
-  return mef ? (mefs[mef] ?? null) : null
-}
+export function appliquerEdt(ref: Referentiel, lu: EdtLu, fichier: string): Referentiel {
+  // professeurs : identifiants internes conservés (par identifiant EDT, sinon par nom)
+  const profAvantId = new Map(ref.profs.map((p) => [p.edtId, p]))
+  const profAvantNom = new Map(ref.profs.map((p) => [nomNormalise(`${p.nom} ${p.prenom}`), p]))
+  const interne = new Map<string, string>()
+  for (const p of lu.profs) interne.set(p.edtId, profAvantId.get(p.edtId)?.id ?? profAvantNom.get(nomNormalise(`${p.nom} ${p.prenom}`))?.id ?? nouvelId())
+  const versInterne = (l: string[]) => l.map((x) => interne.get(x)).filter((x): x is string => !!x)
+  const cours = lu.cours.map((c) => ({ ...c, enseignants: versInterne(c.enseignants) }))
+  const seances = lu.seances.map((s) => ({ ...s, enseignants: versInterne(s.enseignants) }))
 
-export function appliquerEleves(ref: Referentiel, lu: Extract<SiecleLu, { type: 'siecle_eleves' }>, fichier: string): Referentiel {
-  const avant = new Map(ref.eleves.map((e) => [e.siecleId, e]))
-  const actifs = lu.eleves.filter((e: EleveLu) => e.division)
-  const eleves: EleveRef[] = actifs
+  const profs: ProfRef[] = lu.profs
+    .map((p) => {
+      const id = interne.get(p.edtId)!
+      const siens = cours.filter((c) => c.enseignants.includes(id))
+      return {
+        id,
+        edtId: p.edtId,
+        nom: p.nom.toUpperCase(),
+        prenom: nomAffiche(p.prenom),
+        libelle: [p.nom.toUpperCase(), nomAffiche(p.prenom)].filter(Boolean).join(' '),
+        matieres: trier(siens.map((c) => c.matiere)),
+        classes: trier(siens.flatMap((c) => c.classes))
+      }
+    })
+    .filter((p) => p.matieres.length)
+    .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'))
+
+  // élèves : identifiants internes conservés (par identifiant EDT, sinon par nom + prénom + date de naissance)
+  const eleveAvantId = new Map(ref.eleves.map((e) => [e.edtId, e]))
+  const eleveAvantCle = new Map(ref.eleves.map((e) => [cleEleve(e), e]))
+  const eleves: EleveRef[] = lu.eleves
     .map((e) => ({
-      id: avant.get(e.siecleId)?.id ?? nouvelId(),
-      siecleId: e.siecleId,
+      id: eleveAvantId.get(e.edtId)?.id ?? eleveAvantCle.get(cleEleve(e))?.id ?? nouvelId(),
+      edtId: e.edtId,
       nom: e.nom,
       prenom: e.prenom,
-      classe: e.division,
-      sexe: e.sexe,
       dateNaissance: e.dateNaissance,
-      // code MEF tant que la nomenclature n'est pas importée, libellé ensuite
-      formation: e.mef ? (formation(e.mef, ref.mefs) ?? e.mef) : null
+      classe: e.classe,
+      groupes: e.groupes,
+      amenagements: e.amenagements
     }))
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.prenom.localeCompare(b.prenom, 'fr'))
-  const sansClasse = lu.eleves.length - actifs.length
-  const r: Referentiel = {
-    ...ref,
-    uai: lu.entete.uai ?? ref.uai,
-    annee: lu.entete.annee ?? ref.annee,
-    eleves,
-    imports: {
-      ...ref.imports,
-      eleves: {
-        fichier,
-        le: maintenant(),
-        dateExport: lu.entete.dateExport,
-        avertissements: sansClasse ? [`${sansClasse} élève(s) sans classe ou inactif(s) : ignoré(s).`] : []
-      }
-    }
-  }
-  r.classes = classes(r)
-  return r
-}
 
-export function appliquerNomenclature(ref: Referentiel, n: NomenclatureLue, fichier: string, dateExport: string | null): Referentiel {
-  const mefs = { ...ref.mefs, ...n.mefs }
   return {
-    ...ref,
-    mefs,
-    eleves: ref.eleves.map((e) => ({ ...e, formation: e.formation && mefs[e.formation] ? mefs[e.formation] : e.formation })),
-    imports: { ...ref.imports, nomenclature: { fichier, le: maintenant(), dateExport, avertissements: [] } }
+    version: 3,
+    uai: lu.uai ?? ref.uai,
+    import: { fichier, le: new Date().toISOString(), dateExport: lu.dateExport, avertissements: lu.avertissements },
+    eleves,
+    profs,
+    cours,
+    seances,
+    classes: trier([...eleves.map((e) => e.classe).filter((c): c is string => !!c), ...cours.flatMap((c) => c.classes)]),
+    calendrier: lu.calendrier
   }
-}
-
-export function appliquerEdt(ref: Referentiel, octets: Uint8Array, fichier: string): Referentiel {
-  const { cours: lus, avertissements } = lireExportCours(octets)
-  const cours: CoursEdt[] = lus.map((c) => ({ ...c, id: nouvelId() }))
-  const avant = new Map(ref.profs.map((p) => [nomNormalise(p.nomEdt), p]))
-  const parProf = new Map<string, CoursEdt[]>()
-  for (const c of cours) for (const e of c.enseignants) parProf.set(e, [...(parProf.get(e) ?? []), c])
-  const profs: ProfRef[] = [...parProf.entries()]
-    .map(([nomEdt, l]) => ({
-      id: avant.get(nomNormalise(nomEdt))?.id ?? nouvelId(),
-      nomEdt,
-      nom: nomAffiche(nomEdt),
-      matieres: trier(l.map((c) => c.matiere)),
-      classes: trier(l.flatMap((c) => c.classes))
-    }))
-    .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
-  const r: Referentiel = { ...ref, cours, profs, imports: { ...ref.imports, edt: { fichier, le: maintenant(), avertissements } } }
-  r.classes = classes(r)
-  return r
-}
-
-/** Incohérences entre les imports, à signaler (sans bloquer). */
-export function controles(ref: Referentiel): string[] {
-  if (!ref.eleves.length || !ref.cours.length) return []
-  const siecle = new Set(ref.eleves.map((e) => e.classe).filter(Boolean))
-  const edt = new Set(ref.cours.flatMap((c) => c.classes))
-  const r: string[] = []
-  const absentesEdt = [...siecle].filter((c) => !edt.has(c!))
-  const absentesSiecle = [...edt].filter((c) => !siecle.has(c))
-  if (absentesEdt.length) r.push(`Classes sans emploi du temps : ${trier(absentesEdt as string[]).join(', ')}.`)
-  if (absentesSiecle.length) r.push(`Classes de l'emploi du temps sans élèves dans SIECLE : ${trier(absentesSiecle).join(', ')}.`)
-  return r
 }
 
 export interface Resume {

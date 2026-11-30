@@ -1,6 +1,5 @@
 /** Lecture et enregistrement des données chiffrées de l'établissement. */
-import { referentielVide } from '../imports/referentiel'
-import { REGLAGES_EDT_DEFAUT } from '../shared/edt'
+import { migrer, referentielVide } from '../imports/referentiel'
 import { chiffrer, dechiffrer } from '../shared/crypto'
 import type { Referentiel } from '../shared/types'
 import { appel } from './api'
@@ -13,8 +12,7 @@ export interface ReferentielCharge {
 export async function chargerReferentiel(cle: CryptoKey): Promise<ReferentielCharge> {
   const r = await appel<{ version: number; donnees: string | null }>('GET', 'referentiel')
   if (!r.donnees) return { ref: referentielVide(), version: 0 }
-  const ref = await dechiffrer<Referentiel>(cle, r.donnees, 'referentiel')
-  return { ref: { ...ref, reglages: { ...REGLAGES_EDT_DEFAUT, ...ref.reglages } }, version: r.version }
+  return { ref: migrer(await dechiffrer<Referentiel>(cle, r.donnees, 'referentiel')), version: r.version }
 }
 
 export async function enregistrerReferentiel(cle: CryptoKey, ref: Referentiel, version: number): Promise<number> {

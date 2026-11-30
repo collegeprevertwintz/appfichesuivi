@@ -1,17 +1,15 @@
-import { CalendarDays, FileUp, KeyRound } from 'lucide-react'
+import { FileUp, KeyRound } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Alerte, Bouton, cx, message } from '../composants/ui'
 import { chargerReferentiel, enregistrerReferentiel, type ReferentielCharge } from '../lib/donnees'
 import type { Session } from '../lib/session'
 import type { EtatServeur, Referentiel } from '../shared/types'
 import { Acces } from './gestion/Acces'
-import { Calendrier } from './gestion/Calendrier'
 import { Imports } from './gestion/Imports'
 
-type Onglet = 'imports' | 'calendrier' | 'acces'
+type Onglet = 'imports' | 'acces'
 const ONGLETS: { id: Onglet; libelle: string; icone: typeof FileUp }[] = [
   { id: 'imports', libelle: 'Imports', icone: FileUp },
-  { id: 'calendrier', libelle: 'Calendrier', icone: CalendarDays },
   { id: 'acces', libelle: 'Accès et mots de passe', icone: KeyRound }
 ]
 
@@ -75,7 +73,6 @@ export function EspaceGestion(p: PropsGestion) {
       {onglet === 'acces' && <Acces {...p} />}
       {onglet !== 'acces' && !charge && !erreur && <p className="text-slate-500">Déchiffrement des données…</p>}
       {onglet === 'imports' && charge && <Imports referentiel={charge.ref} enregistrer={enregistrer} />}
-      {onglet === 'calendrier' && charge && <Calendrier referentiel={charge.ref} enregistrer={enregistrer} />}
     </div>
   )
 }

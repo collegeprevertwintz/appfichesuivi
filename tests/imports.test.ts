@@ -1,74 +1,73 @@
 import { describe, expect, it } from 'vitest'
-import { lireExportCours } from '../src/imports/edtMbn'
-import { appliquerEdt, appliquerEleves, appliquerNomenclature, controles, nomAffiche, referentielVide } from '../src/imports/referentiel'
-import { lireSiecle } from '../src/imports/siecle'
-import { exportCours, xmlEleves, xmlNomenclature } from './fixtures'
+import { decoder, estExportKosmos, lireExportKosmos } from '../src/imports/kosmos'
+import { appliquerEdt, nomAffiche, referentielVide } from '../src/imports/referentiel'
+import { elevesDeSeance, indexSemaine, jourSansCours, seancesDuJour } from '../src/shared/edt'
+import { exportKosmos } from './fixtures'
 
-const ELEVES = [
-  { id: '1', nom: 'Müller', prenom: 'Léa', div: '6A' },
-  { id: '2', nom: 'Benoît', prenom: 'Zoé', div: '6SEGPA', mef: '16410005110' },
-  { id: '3', nom: 'Parti', prenom: 'Jean', div: 'Inactifs' },
-  { id: '4', nom: 'Sans', prenom: 'Classe' }
-]
+const edt = () => lireExportKosmos(exportKosmos())
 
-describe('imports SIECLE', () => {
-  it('lit les élèves (ISO-8859-15), ignore les inactifs et sans classe', () => {
-    const lu = lireSiecle('ElevesSansAdresses.xml', xmlEleves(ELEVES))
-    expect(lu.type).toBe('siecle_eleves')
-    if (lu.type !== 'siecle_eleves') return
-    expect(lu.entete.uai).toBe('0670001A')
-    expect(lu.eleves.map((e) => [e.nom, e.prenom, e.division])).toEqual([
-      ['MÜLLER', 'Léa', '6A'],
-      ['BENOÎT', 'Zoé', '6SEGPA'],
-      ['PARTI', 'Jean', null],
-      ['SANS', 'Classe', null]
+describe('import emploi du temps MBN (XML Kosmos)', () => {
+  it('reconnaît et lit l\'export : cours, horaires, semaines, annulations, calendrier', () => {
+    const texte = exportKosmos()
+    expect(estExportKosmos(decoder(new TextEncoder().encode(texte)))).toBe(true)
+    const lu = edt()
+    expect(lu.uai).toBe('0670001A')
+    expect(lu.cours).toHaveLength(3)
+    expect(lu.cours[0]).toMatchObject({ id: 'c1', matiere: 'MATHEMATIQUES', classes: ['6E1'], jour: 2, debut: '08:05', fin: '08:55', salle: '104', annulations: [{ semaine: 13, motif: 'Enseignant absent' }] })
+    expect(lu.cours[1]).toMatchObject({ groupes: ['6ALLLV2'], classes: ['6E1', '6E2'], debut: '09:00', fin: '09:55' })
+    expect(lu.calendrier).toMatchObject({ lundiSemaine0: '2026-08-31', vacances: [{ libelle: 'Vacances de la Toussaint' }], feries: [{ date: '2026-11-11' }] })
+    expect(lu.eleves.find((e) => e.nom === 'BENOÎT')?.amenagements).toEqual([{ debut: 0, fin: 45, retires: ['c1'], ajoutes: [] }])
+  })
+
+  it('séances du jour : annulation, remplacement, semaines A/B, vacances', () => {
+    const ref = appliquerEdt(referentielVide(), edt(), 'schedulesExport.xml')
+    const cal = ref.calendrier!
+    // mardi 24/11 (semaine 12) : maths + allemand
+    expect(seancesDuJour('2026-11-24', ref.cours, ref.seances, cal).map((s) => s.matiere)).toEqual(['MATHEMATIQUES', 'ALLEMAND LV2'])
+    // mardi 01/12 (semaine 13) : maths annulé, remplacé par une séance ponctuelle
+    const s = seancesDuJour('2026-12-01', ref.cours, ref.seances, cal)
+    expect(s.map((x) => [x.id, x.debut])).toEqual([['x7', '08:05'], ['c2@2026-12-01', '09:00']])
+    // vacances, férié
+    expect(seancesDuJour('2026-10-20', ref.cours, ref.seances, cal)).toEqual([])
+    expect(jourSansCours('2026-11-11', cal)).toBe('11 novembre')
+    // HVC une semaine sur deux (semaines impaires) : mercredi 02/09 (semaine 0) non, 09/09 (semaine 1) oui
+    expect(seancesDuJour('2026-09-02', ref.cours, ref.seances, cal)).toEqual([])
+    expect(seancesDuJour('2026-09-09', ref.cours, ref.seances, cal).map((x) => x.matiere)).toEqual(['Heure de Vie de Classe'])
+  })
+
+  it('élèves d\'une séance : classe entière, groupe, aménagement individuel', () => {
+    const ref = appliquerEdt(referentielVide(), edt(), 'e.xml')
+    const [maths, allemand] = seancesDuJour('2026-11-24', ref.cours, ref.seances, ref.calendrier!)
+    const w = indexSemaine('2026-11-24', ref.calendrier!)
+    expect(elevesDeSeance(maths, ref.eleves, w).map((e) => e.prenom)).toEqual(['Léa']) // Zoé dispensée de ce cours
+    expect(elevesDeSeance(allemand, ref.eleves, w).map((e) => e.prenom).sort()).toEqual(['Hugo', 'Léa'])
+  })
+
+  it('professeurs : nom mis en forme, ceux sans cours écartés', () => {
+    const ref = appliquerEdt(referentielVide(), edt(), 'e.xml')
+    expect(ref.profs.map((p) => [p.libelle, p.matieres, p.classes])).toEqual([
+      ['DURAND Anne-Sophie', ['ALLEMAND LV2', 'Heure de Vie de Classe'], ['6E1', '6E2']],
+      ['MARTIN Paul', ['MATHEMATIQUES'], ['6E1']]
     ])
-    const ref = appliquerEleves(referentielVide(), lu, 'ElevesSansAdresses.xml')
-    expect(ref.eleves).toHaveLength(2)
-    expect(ref.imports.eleves?.avertissements?.[0]).toMatch(/2 élève/)
+    expect(ref.cours[0].enseignants).toEqual([ref.profs[1].id])
   })
 
-  it('la nomenclature donne le libellé de formation, avant ou après les élèves', () => {
-    const el = lireSiecle('e.xml', xmlEleves(ELEVES))
-    const nom = lireSiecle('Nomenclature.xml', xmlNomenclature())
-    if (el.type !== 'siecle_eleves' || nom.type !== 'siecle_nomenclature') throw new Error()
-    const avant = appliquerEleves(appliquerNomenclature(referentielVide(), nom.nomenclature, 'n', null), el, 'e')
-    const apres = appliquerNomenclature(appliquerEleves(referentielVide(), el, 'e'), nom.nomenclature, 'n', null)
-    for (const r of [avant, apres]) expect(r.eleves.find((e) => e.prenom === 'Zoé')?.formation).toBe('6ème SEGPA')
+  it('identifiants internes stables au réimport', () => {
+    const a = appliquerEdt(referentielVide(), edt(), 'e')
+    expect(a.eleves.map((e) => [e.prenom, e.classe, e.groupes])).toEqual([
+      ['Zoé', '6E1', []],
+      ['Léa', '6E1', ['6ALLLV2']],
+      ['Hugo', '6E2', ['6ALLLV2']],
+      ['Edt', '6E2', []]
+    ])
+    const b = appliquerEdt(a, edt(), 'e2')
+    expect(b.eleves.map((e) => e.id)).toEqual(a.eleves.map((e) => e.id))
+    expect(b.profs.map((p) => p.id)).toEqual(a.profs.map((p) => p.id))
+    expect(b.cours[0].enseignants).toEqual(a.cours[0].enseignants)
   })
 
-  it('refuse un fichier non reconnu', () => {
-    expect(() => lireSiecle('x.xml', new TextEncoder().encode('<AUTRE/>'))).toThrow(/n'est pas reconnu/)
-  })
-})
-
-describe('import emploi du temps MBN', () => {
-  it("lit l'export « cours »", () => {
-    const { cours, avertissements } = lireExportCours(exportCours())
-    expect(cours).toHaveLength(5)
-    expect(cours[0]).toMatchObject({ matiere: 'MATHEMATIQUES', classes: ['6A'], jour: 1, debut: '08:00', dureeMin: 60, frequence: 'H', periode: 'annee' })
-    expect(cours[1].frequence).toBe('A')
-    expect(cours[2]).toMatchObject({ classes: ['6A', '6B'], groupe: '6AB_ANG1', periode: 'S1' })
-    expect(cours[4]).toMatchObject({ debut: '13:30', dureeMin: 120 })
-    expect(avertissements).toEqual([])
-  })
-
-  it('construit la liste des professeurs et garde les identifiants au réimport', () => {
-    const el = lireSiecle('e.xml', xmlEleves(ELEVES))
-    if (el.type !== 'siecle_eleves') throw new Error()
-    const r1 = appliquerEdt(appliquerEleves(referentielVide(), el, 'e'), exportCours(), 'cours.xlsx')
-    expect(r1.profs.map((p) => p.nom)).toEqual(['Durand Anne-Sophie', 'Leroy Marc', 'Martin Paul'])
-    expect(r1.profs.find((p) => p.nom === 'Martin Paul')?.classes).toEqual(['6A', '6B'])
-    expect(r1.classes).toEqual(['6A', '6B', '6SEGPA'])
-    expect(controles(r1)).toEqual(["Classes de l'emploi du temps sans élèves dans SIECLE : 6B."])
-    const r2 = appliquerEleves(appliquerEdt(r1, exportCours(), 'cours2.xlsx'), el, 'e2')
-    expect(r2.profs.map((p) => p.id)).toEqual(r1.profs.map((p) => p.id))
-    expect(r2.eleves.map((p) => p.id)).toEqual(r1.eleves.map((p) => p.id))
-  })
-
-  it('refuse un classeur qui ne ressemble pas à un export des cours', async () => {
-    const { xlsx } = await import('./fixtures')
-    expect(() => lireExportCours(xlsx([['Nom', 'Prénom'], ['A', 'B']]))).toThrow(/export des cours/)
+  it('refuse un fichier qui n\'est pas un export MBN', () => {
+    expect(() => lireExportKosmos('<autre/>')).toThrow(/scheduleExport/)
   })
 
   it('met en forme les noms', () => {

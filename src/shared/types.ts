@@ -1,4 +1,4 @@
-import type { CoursEdt, ReglagesEdt } from './edt'
+import type { AmenagementEdt, CalendrierEdt, CoursEdt, SeanceEdt } from './edt'
 
 /** Les trois profils de connexion, chacun avec son mot de passe. */
 export type Role = 'gestion' | 'pp' | 'prof'
@@ -35,21 +35,23 @@ export interface EtatServeur {
 export interface EleveRef {
   /** identifiant interne stable (aléatoire), seul identifiant qui apparaîtra en clair côté serveur */
   id: string
-  siecleId: string
+  /** identifiant de l'élève dans l'export de l'emploi du temps */
+  edtId: string
   nom: string
   prenom: string
-  classe: string | null
-  sexe: 'M' | 'F' | null
   dateNaissance: string | null
-  formation: string | null
+  classe: string | null
+  groupes: string[]
+  amenagements: AmenagementEdt[]
 }
 
 export interface ProfRef {
   id: string
-  /** nom tel qu'il figure dans l'export de l'emploi du temps (« NOM PRÉNOM ») */
-  nomEdt: string
-  /** nom affiché (« Nom Prénom ») */
+  edtId: string
   nom: string
+  prenom: string
+  /** « NOM Prénom » */
+  libelle: string
   matieres: string[]
   classes: string[]
 }
@@ -57,20 +59,19 @@ export interface ProfRef {
 export interface InfoImport {
   fichier: string
   le: string
-  dateExport?: string | null
-  avertissements?: string[]
+  dateExport: string | null
+  avertissements: string[]
 }
 
-/** Données de l'établissement issues des imports. Stockées chiffrées sur le serveur. */
+/** Données de l'établissement issues de l'export de l'emploi du temps. Stockées chiffrées sur le serveur. */
 export interface Referentiel {
-  version: 1
+  version: 3
   uai: string | null
-  annee: string | null
-  imports: { eleves?: InfoImport; nomenclature?: InfoImport; edt?: InfoImport }
+  import: InfoImport | null
   eleves: EleveRef[]
   profs: ProfRef[]
   cours: CoursEdt[]
+  seances: SeanceEdt[]
   classes: string[]
-  mefs: Record<string, string>
-  reglages: ReglagesEdt
+  calendrier: CalendrierEdt | null
 }

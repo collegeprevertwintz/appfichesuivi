@@ -10,7 +10,7 @@ ne stocke que des données illisibles et ne connaît aucun mot de passe.
 
 | Étape | Contenu | État |
 |---|---|---|
-| 1 | Socle, chiffrement, 3 mots de passe, imports SIECLE + EDT MBN, calendrier | ✅ |
+| 1 | Socle, chiffrement, 3 mots de passe, import de l'emploi du temps MBN (XML) | ✅ |
 | 2 | Création des fiches (direction ou PP délégués) | à venir |
 | 3 | Saisie professeur sur téléphone (QR code, cours en cours, tendance) | à venir |
 | 4 | Synthèses, PDF hebdomadaire familles, purge annuelle avec archive PDF | à venir |
@@ -30,11 +30,17 @@ ne stocke que des données illisibles et ne connaît aucun mot de passe.
 Remplacez les fichiers du dossier par la nouvelle version, puis double-cliquez sur `mettre-a-jour-github.command`.
 Vercel redéploie automatiquement à chaque envoi.
 
+## Import
+
+Un seul fichier : l'**export XML de l'emploi du temps MBN** (`schedulesExport….xml`, logiciel EMP-Kosmos).
+Il apporte les élèves et leurs groupes, les aménagements individuels, les professeurs, les cours avec leurs semaines,
+les annulations, les remplacements et le calendrier (vacances, fériés). Réimportez-le régulièrement pour suivre les changements.
+
 ## Les trois profils
 
 | Profil | Mot de passe | Peut |
 |---|---|---|
-| Équipe de direction | propre à la direction (10 caractères min.) | tout : imports, calendrier, mots de passe, fiches, synthèses |
+| Équipe de direction | propre à la direction (10 caractères min.) | tout : import, mots de passe, fiches, synthèses |
 | PP délégués | commun à tous les PP délégués | créer des fiches, consulter les synthèses (étapes 2 et 4) |
 | Professeurs | commun à tous les professeurs | compléter les fiches (étape 3) |
 
@@ -44,9 +50,9 @@ Changer un mot de passe ferme toutes les sessions ouvertes avec l'ancien.
 
 - Une clé d'établissement (AES-256) chiffre tout. Chaque mot de passe, étiré par PBKDF2 (600 000 tours), « enveloppe » une copie de cette clé.
 - Le serveur reçoit seulement un jeton dérivé du mot de passe (il n'en garde qu'une empreinte) et applique les droits de chaque profil.
-- Les fichiers SIECLE et EDT sont lus dans le navigateur ; seules les données utiles (nom, prénom, classe, date de naissance, formation ; emploi du temps) sont chiffrées et envoyées.
+- L'export de l'emploi du temps est lu dans le navigateur ; seules les données utiles (nom, prénom, date de naissance, classe, groupes des élèves ; cours) sont chiffrées et envoyées.
 - **Clé de secours** : imprimée à la mise en service, elle permet de redéfinir le mot de passe de la direction. Sans elle et sans ce mot de passe, les données sont perdues.
-- Dépôt GitHub : le `.gitignore` et les scripts refusent tout fichier `.xml`, `.xlsx` ou `.csv` (exports d'élèves).
+- Dépôt GitHub : le `.gitignore` et les scripts refusent tout fichier `.xml`, `.xlsx` ou `.csv` (exports contenant des élèves).
 
 ## Développement
 
@@ -56,4 +62,4 @@ npm run dev      # http://localhost:5173 — base Postgres embarquée dans .dev-
 npm test         # tests (chiffrement, imports, serveur)
 npm run build
 ```
-Node.js 20 ou plus. Les lecteurs SIECLE et EDT viennent de PerdirNote (`src/imports/`).
+Node.js 20 ou plus. Le lecteur de l'export MBN est dans `src/imports/kosmos.ts`.
