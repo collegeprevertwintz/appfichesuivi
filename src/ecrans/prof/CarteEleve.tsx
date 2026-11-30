@@ -1,5 +1,6 @@
 import { Check, MessageSquare, Pencil, Target } from 'lucide-react'
 import { useState } from 'react'
+import { COULEUR, ICONE, Pastille, Visage } from '../../composants/Niveau'
 import { Alerte, Bouton, cx, message } from '../../composants/ui'
 import type { Fiche } from '../../shared/fiches'
 import { ETIQUETTES, NIVEAUX, niveau, tendance, type Champ, type Niveau, type Saisie } from '../../shared/saisies'
@@ -11,7 +12,13 @@ const CHAMPS: { id: Champ; libelle: string; court: string }[] = [
   { id: 'travail', libelle: 'Travail', court: 'T' },
   { id: 'comportement', libelle: 'Comportement', court: 'C' }
 ]
-const FOND: Record<Niveau, string> = { 1: 'bg-emerald-100 border-emerald-500', 2: 'bg-amber-100 border-amber-500', 3: 'bg-red-100 border-red-500' }
+const Icone = ({ n }: { n: Niveau }) => {
+  const I = ICONE[n]
+  return <I className="size-7" strokeWidth={2.2} />
+}
+const Ras = () => (
+  <div className="flex items-center gap-1 text-sm font-medium"><Visage n={1} /> RAS</div>
+)
 
 interface Props {
   fiche: Fiche
@@ -39,6 +46,7 @@ export function CarteEleve(p: Props) {
   const [remarque, setRemarque] = useState(existante?.remarque ?? '')
   const [voirPhrase, setVoirPhrase] = useState(!!existante?.remarque)
   const [voirJour, setVoirJour] = useState(false)
+  const [voirPasse, setVoirPasse] = useState(false)
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
 
@@ -118,8 +126,24 @@ export function CarteEleve(p: Props) {
           </h2>
           <div className="text-xs text-slate-500">{eleve.classe}</div>
         </div>
-        <Tendance passe={passe} />
+        <Tendance passe={passe} ouvert={voirPasse} onBasculer={() => setVoirPasse((v) => !v)} />
       </header>
+
+      {voirPasse && passe.length > 0 && (
+        <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+          <div className="mb-1 text-xs font-medium text-slate-500">Vos derniers cours avec {eleve.prenom}</div>
+          <ul className="space-y-1.5">
+            {[...passe].reverse().map((s) => (
+              <li key={s.id}>
+                <span className="text-xs text-slate-500">
+                  {new Date(`${s.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · {h(s.debut)}
+                </span>
+                {s.ras ? <Ras /> : <Resume s={s} />}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {fiche.objectif && (
         <p className="mt-1 flex items-start gap-1 text-sm text-slate-700">
@@ -154,9 +178,14 @@ export function CarteEleve(p: Props) {
                       aria-checked={actif}
                       aria-label={`${c.libelle} : ${n.libelle}`}
                       onClick={() => setNiveau[c.id](n.n)}
-                      className={cx('min-h-12 rounded-xl border-2 text-2xl transition-colors', actif ? FOND[n.n] : 'border-slate-200 bg-slate-50')}
+                      className={cx(
+                        'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl border-2 text-xs font-semibold transition-colors',
+                        actif ? 'text-white shadow-sm' : 'border-slate-200 bg-white'
+                      )}
+                      style={actif ? { background: COULEUR[n.n], borderColor: COULEUR[n.n] } : { color: COULEUR[n.n] }}
                     >
-                      {n.emoji}
+                      <Icone n={n.n} />
+                      {n.libelle}
                     </button>
                   )
                 })}
@@ -199,7 +228,7 @@ export function CarteEleve(p: Props) {
           {erreur && <Alerte type="erreur">{erreur}</Alerte>}
           <div className="grid grid-cols-2 gap-2">
             <Bouton variante="secondaire" occupe={occupe} onClick={() => void enregistrer(true)} className="!border-emerald-500 !text-emerald-800">
-              😊 RAS
+              <Visage n={1} /> RAS
             </Bouton>
             <Bouton occupe={occupe} disabled={!travail || !comportement} onClick={() => void enregistrer(false)}>
               <Check className="size-4" /> Enregistrer
@@ -231,7 +260,7 @@ export function CarteEleve(p: Props) {
                   <div className="text-xs text-slate-500">
                     {h(s.debut)} · {s.matiere.toLowerCase()} · {s.profId === p.profId ? 'vous' : p.nomProf(s.profId)}
                   </div>
-                  {s.ras ? <div>😊 RAS</div> : <Resume s={s} />}
+                  {s.ras ? <Ras /> : <Resume s={s} />}
                 </li>
               ))}
             </ul>
@@ -245,7 +274,10 @@ export function CarteEleve(p: Props) {
 function Resume({ s }: { s: Saisie }) {
   return (
     <div className="text-sm text-slate-700">
-      <span className="whitespace-nowrap">Travail {niveau(s.travail).emoji}</span> · <span className="whitespace-nowrap">Comportement {niveau(s.comportement).emoji}</span>
+      <div className="flex flex-wrap gap-1 py-0.5">
+        <Pastille n={s.travail} champ="Travail" />
+        <Pastille n={s.comportement} champ="Comportement" />
+      </div>
       {s.etiquettes.length > 0 && <div className="text-xs text-slate-600">{s.etiquettes.join(' · ')}</div>}
       {s.remarque && <div className="text-xs italic text-slate-600">« {s.remarque} »</div>}
     </div>
@@ -253,20 +285,25 @@ function Resume({ s }: { s: Saisie }) {
 }
 
 /** Trois pastilles par champ : les trois derniers cours de ce professeur avec l'élève (de gauche à droite, du plus ancien au plus récent). */
-function Tendance({ passe }: { passe: Saisie[] }) {
+function Tendance({ passe, ouvert, onBasculer }: { passe: Saisie[]; ouvert: boolean; onBasculer: () => void }) {
   if (!passe.length) return null
   const cases = [...Array(3 - passe.length).fill(null), ...passe] as (Saisie | null)[]
-  const titre = passe.map((s) => `${new Date(`${s.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : T ${niveau(s.travail).emoji} C ${niveau(s.comportement).emoji}`).join('\n')
+  const titre = passe.map((s) => `${new Date(`${s.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : travail ${niveau(s.travail).libelle}, comportement ${niveau(s.comportement).libelle}`).join(', ')
   return (
-    <div className="shrink-0 text-[10px] leading-none text-slate-500" title={`Vos derniers cours avec cet élève :\n${titre}`} aria-label={`Tendance de vos derniers cours. ${titre}`}>
+    <button
+      onClick={onBasculer}
+      aria-expanded={ouvert}
+      aria-label={`Tendance de vos derniers cours : ${titre}. Toucher pour le détail.`}
+      className={cx('-m-1 shrink-0 rounded-lg p-1 text-[10px] leading-none text-slate-500', ouvert ? 'bg-slate-100' : 'hover:bg-slate-50')}
+    >
       {CHAMPS.map((c) => (
-        <div key={c.id} className="flex items-center justify-end gap-1 py-0.5">
+        <span key={c.id} className="flex items-center justify-end gap-1 py-0.5">
           <span className="w-2">{c.court}</span>
           {cases.map((s, i) => (
             <span key={i} className={cx('size-2.5 rounded-full', s ? niveau(s[c.id]).couleur : 'bg-slate-200')} />
           ))}
-        </div>
+        </span>
       ))}
-    </div>
+    </button>
   )
 }

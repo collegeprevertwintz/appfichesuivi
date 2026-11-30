@@ -12,4 +12,9 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 @media print {
   .pas-imprimer { display: none !important; }
   body { background: white; }
+  .page-bilan { break-after: page; box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+  .page-bilan:last-child { break-after: auto; }
+  tr, .garder-ensemble { break-inside: avoid; }
 }
+@page { size: A4; margin: 12mm; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

@@ -13,7 +13,7 @@ ne stocke que des données illisibles et ne connaît aucun mot de passe.
 | 1 | Socle, chiffrement, 3 mots de passe, import de l'emploi du temps MBN (XML) | ✅ |
 | 2 | Création des fiches (direction ou PP délégués) : élèves, professeurs déduits de l'emploi du temps, objectif, dates | ✅ |
 | 3 | Saisie professeur sur téléphone (QR code, cours en cours, tendance, remarques du jour) | ✅ |
-| 4 | Synthèses, PDF hebdomadaire familles, purge annuelle avec archive PDF | à venir |
+| 4 | Synthèses, profil élève, bilan hebdomadaire à signer (PDF), bilans annuels et purge | ✅ |
 
 ## Mise en ligne (une seule fois)
 
@@ -55,6 +55,14 @@ Changer un mot de passe ferme toutes les sessions ouvertes avec l'ancien.
 - **Tendance** : 3 pastilles par champ (T, C) = ses 3 derniers cours avec l'élève. « Aujourd'hui · N » affiche les remarques du jour des collègues.
 - **Repli** : « Pas le bon cours ? Choisir une classe » quand l'emploi du temps ne correspond pas.
 - Le mot de passe étant commun, le nom choisi est déclaratif : le serveur limite les professeurs à la journée en cours (écriture et lecture des remarques des collègues) et à leur propre historique récent.
+
+## Synthèses et bilans (direction et PP délégués)
+
+- **Synthèses et bilans** : jour, semaine, mois, période de l'emploi du temps ou année ; filtre par classe. Répartition Bien / Moyen / Difficile, tableau par élève (un élève suivi sans saisie apparaît en orange), par matière et par type d'observation.
+- **Profil d'un élève** (clic sur son nom) : progression semaine par semaine, par matière, toutes les saisies avec le professeur.
+- **Bilan de la semaine** à faire signer par la famille : pour un élève (profil) ou pour tous les élèves de la liste (vue Semaine). Les phrases des professeurs peuvent être retirées. Pas de nom de professeur sur le bilan.
+- **PDF** : bouton « Imprimer ou enregistrer en PDF », puis « Enregistrer au format PDF » dans la fenêtre d'impression.
+- **Fin d'année** (direction) : « Préparer les bilans annuels » (un bilan par élève, à enregistrer en PDF), puis « Effacer définitivement » (taper PURGER) : toutes les fiches et saisies sont supprimées ; l'emploi du temps et les mots de passe restent.
 
 ## Sécurité, en bref
 

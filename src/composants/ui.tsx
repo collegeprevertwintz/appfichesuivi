@@ -15,7 +15,7 @@ export function Bouton({
   const styles: Record<Variante, string> = {
     principal: 'bg-encre text-white hover:bg-encre-clair disabled:bg-slate-400',
     secondaire: 'bg-white text-encre border border-slate-300 hover:bg-slate-100 disabled:text-slate-400',
-    danger: 'bg-white text-red-700 border border-red-300 hover:bg-red-50',
+    danger: 'bg-white text-red-700 border border-red-300 hover:bg-red-50 disabled:opacity-50 disabled:hover:bg-white',
     discret: 'text-encre hover:underline px-1'
   }
   return (

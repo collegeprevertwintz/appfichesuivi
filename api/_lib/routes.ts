@@ -234,10 +234,13 @@ async function router(q: Requete, m: string, route: string, corps: any, entetes:
         if (depuis < ilYa(HISTORIQUE_PROF_JOURS)) refuser(403, 'Historique limité aux derniers mois.')
       }
       if (prof !== undefined && !estId(prof)) refuser(400, 'Professeur invalide.')
+      if (corps.eleve !== undefined && (j.r === 'prof' || !estId(corps.eleve))) refuser(400, 'Élève invalide.')
       const fin = jusqua ?? '9999-12-31'
       const lignes = prof
         ? await q(`SELECT id, jour, prof_id, eleve_id, donnees FROM saisies WHERE prof_id = $1 AND jour >= $2 AND jour <= $3 ORDER BY jour`, [prof, depuis, fin])
-        : await q(`SELECT id, jour, prof_id, eleve_id, donnees FROM saisies WHERE jour >= $1 AND jour <= $2 ORDER BY jour`, [depuis, fin])
+        : corps.eleve
+          ? await q(`SELECT id, jour, prof_id, eleve_id, donnees FROM saisies WHERE eleve_id = $1 AND jour >= $2 AND jour <= $3 ORDER BY jour`, [corps.eleve, depuis, fin])
+          : await q(`SELECT id, jour, prof_id, eleve_id, donnees FROM saisies WHERE jour >= $1 AND jour <= $2 ORDER BY jour`, [depuis, fin])
       return ok({ saisies: lignes })
     }
 
@@ -265,6 +268,22 @@ async function router(q: Requete, m: string, route: string, corps: any, entetes:
       const r = await q(`DELETE FROM saisies WHERE id = $1 AND jour = $2 RETURNING id`, [corps.id, aujourdhuiParis()])
       if (!r.length) refuser(403, 'Seules les saisies du jour peuvent être effacées.')
       return ok()
+    }
+
+    case 'GET bilan-donnees': {
+      // ce que la purge effacera
+      session(i, entetes, 'gestion')
+      const [l] = await q(`SELECT count(*)::int AS n, min(jour) AS debut, max(jour) AS fin FROM saisies`)
+      return ok({ saisies: l.n, debut: l.debut, fin: l.fin })
+    }
+
+    case 'POST purge': {
+      // Fin d'année : efface toutes les saisies et toutes les fiches (l'emploi du temps et les mots de passe restent).
+      session(i, entetes, 'gestion')
+      if (corps.confirmation !== 'PURGER') refuser(400, 'Confirmation manquante.')
+      const r = await q(`DELETE FROM saisies RETURNING id`)
+      await q(`DELETE FROM blocs WHERE nom = 'fiches'`)
+      return ok({ saisies: r.length })
     }
 
     case 'POST recuperation': {

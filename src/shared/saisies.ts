@@ -36,9 +36,9 @@ export interface SaisieStockee {
 }
 
 export const NIVEAUX: { n: Niveau; emoji: string; libelle: string; couleur: string }[] = [
-  { n: 1, emoji: '😊', libelle: 'Bien', couleur: 'bg-emerald-500' },
-  { n: 2, emoji: '😐', libelle: 'Moyen', couleur: 'bg-amber-400' },
-  { n: 3, emoji: '☹️', libelle: 'Difficile', couleur: 'bg-red-500' }
+  { n: 1, emoji: '😊', libelle: 'Bien', couleur: 'bg-emerald-600' },
+  { n: 2, emoji: '😐', libelle: 'Moyen', couleur: 'bg-amber-500' },
+  { n: 3, emoji: '☹️', libelle: 'Difficile', couleur: 'bg-red-600' }
 ]
 export const niveau = (n: Niveau) => NIVEAUX[n - 1]
 

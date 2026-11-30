@@ -1,18 +1,22 @@
-import { ClipboardList, FileUp, KeyRound } from 'lucide-react'
+import { Archive, BarChart3, ClipboardList, FileUp, KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { Alerte, Bouton, cx } from '../composants/ui'
 import type { Session } from '../lib/session'
 import { useDonnees } from '../lib/useDonnees'
 import type { EtatServeur } from '../shared/types'
+import { FinAnnee } from './bilans/FinAnnee'
+import { Synthese } from './bilans/Synthese'
 import { ListeFiches } from './fiches/ListeFiches'
 import { Acces } from './gestion/Acces'
 import { Imports } from './gestion/Imports'
 
-type Onglet = 'fiches' | 'imports' | 'acces'
+type Onglet = 'fiches' | 'synthese' | 'imports' | 'acces' | 'fin'
 const ONGLETS: { id: Onglet; libelle: string; icone: typeof FileUp; gestion?: boolean }[] = [
   { id: 'fiches', libelle: 'Fiches de suivi', icone: ClipboardList },
+  { id: 'synthese', libelle: 'Synthèses et bilans', icone: BarChart3 },
   { id: 'imports', libelle: 'Emploi du temps', icone: FileUp, gestion: true },
-  { id: 'acces', libelle: 'Accès et mots de passe', icone: KeyRound, gestion: true }
+  { id: 'acces', libelle: 'Accès et mots de passe', icone: KeyRound, gestion: true },
+  { id: 'fin', libelle: "Fin d'année", icone: Archive, gestion: true }
 ]
 
 export interface PropsGestion {
@@ -65,6 +69,10 @@ export function EspaceGestion(p: PropsGestion) {
           recharger={d.recharger}
           versImport={gestion ? () => setOnglet('imports') : undefined}
         />
+      )}
+      {onglet === 'synthese' && d.ref && d.fiches && <Synthese cle={p.session.cle} referentiel={d.ref} fiches={d.fiches} etablissement={p.etat.etablissement} />}
+      {onglet === 'fin' && gestion && d.ref && d.fiches && (
+        <FinAnnee cle={p.session.cle} referentiel={d.ref} fiches={d.fiches} etablissement={p.etat.etablissement} recharger={d.recharger} />
       )}
     </div>
   )

@@ -137,4 +137,24 @@ describe('API', () => {
     expect((await appel('POST', 'saisie-supprimer', { id: 'a1' }, prof)).statut).toBe(200)
     expect((await appel('POST', 'saisie-supprimer', { id: 'a1' }, prof)).statut).toBe(403)
   })
+
+  it("direction : saisies d'un élève, comptage et purge de fin d'année", async () => {
+    const prof = ((await connexion('prof', 'profs2026')).rep.corps as any).jeton
+    const dir = ((await connexion('gestion', 'direction-secrete')).rep.corps as any).jeton
+    await appel('PUT', 'role', { role: 'pp', secret: await role('delegues-pp', cle) }, dir)
+    const pp = ((await connexion('pp', 'delegues-pp')).rep.corps as any).jeton
+    const jour = aujourdhuiParis()
+    await appel('PUT', 'saisie', { id: 'a', date: jour, profId: 'p1', eleveId: 'e1', donnees: 'x' }, prof)
+    await appel('PUT', 'saisie', { id: 'b', date: jour, profId: 'p1', eleveId: 'e2', donnees: 'y' }, prof)
+    await appel('PUT', 'fiches', { version: 0, donnees: 'f' }, dir)
+    expect(((await appel('POST', 'saisies-lire', { eleve: 'e1', depuis: '2020-01-01' }, pp)).corps as any).saisies.map((x: any) => x.id)).toEqual(['a'])
+    expect((await appel('POST', 'saisies-lire', { eleve: 'e1', depuis: jour }, prof)).statut).toBe(400)
+    expect((await appel('GET', 'bilan-donnees', undefined, pp)).statut).toBe(403)
+    expect((await appel('GET', 'bilan-donnees', undefined, dir)).corps).toEqual({ saisies: 2, debut: jour, fin: jour })
+    expect((await appel('POST', 'purge', {}, dir)).statut).toBe(400)
+    expect((await appel('POST', 'purge', { confirmation: 'PURGER' }, pp)).statut).toBe(403)
+    expect((await appel('POST', 'purge', { confirmation: 'PURGER' }, dir)).corps).toEqual({ saisies: 2 })
+    expect((await appel('GET', 'fiches', undefined, dir)).corps).toEqual({ version: 0, donnees: null })
+    expect((await appel('PUT', 'fiches', { version: 0, donnees: 'nouvelle année' }, dir)).corps).toEqual({ version: 1 })
+  })
 })

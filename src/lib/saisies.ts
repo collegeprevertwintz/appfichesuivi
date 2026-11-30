@@ -38,3 +38,11 @@ export async function enregistrerSaisie(cle: CryptoKey, s: Saisie): Promise<void
 }
 
 export const supprimerSaisie = (id: string) => appel('POST', 'saisie-supprimer', { id })
+
+export async function saisiesDeLEleve(cle: CryptoKey, eleveId: string, depuis: string, jusqua: string): Promise<Saisie[]> {
+  const r = await appel<{ saisies: SaisieStockee[] }>('POST', 'saisies-lire', { eleve: eleveId, depuis, jusqua })
+  return ouvrir(cle, r.saisies)
+}
+
+export const compterDonnees = () => appel<{ saisies: number; debut: string | null; fin: string | null }>('GET', 'bilan-donnees')
+export const purger = () => appel<{ saisies: number }>('POST', 'purge', { confirmation: 'PURGER' })
