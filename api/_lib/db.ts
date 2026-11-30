@@ -21,7 +21,11 @@ export function baseNeon(): Requete {
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS config (cle TEXT PRIMARY KEY, valeur JSONB NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS blocs (nom TEXT PRIMARY KEY, donnees TEXT NOT NULL, version INTEGER NOT NULL, modifie_le TIMESTAMPTZ NOT NULL DEFAULT now())`
+  `CREATE TABLE IF NOT EXISTS blocs (nom TEXT PRIMARY KEY, donnees TEXT NOT NULL, version INTEGER NOT NULL, modifie_le TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  // une ligne par élève, par professeur et par cours ; seuls le jour et les identifiants internes sont en clair
+  `CREATE TABLE IF NOT EXISTS saisies (id TEXT PRIMARY KEY, jour TEXT NOT NULL, prof_id TEXT NOT NULL, eleve_id TEXT NOT NULL, donnees TEXT NOT NULL, modifie_le TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS saisies_jour ON saisies (jour)`,
+  `CREATE INDEX IF NOT EXISTS saisies_prof ON saisies (prof_id, jour)`
 ]
 
 const prets = new WeakSet<Requete>()

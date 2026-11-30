@@ -12,7 +12,7 @@ ne stocke que des données illisibles et ne connaît aucun mot de passe.
 |---|---|---|
 | 1 | Socle, chiffrement, 3 mots de passe, import de l'emploi du temps MBN (XML) | ✅ |
 | 2 | Création des fiches (direction ou PP délégués) : élèves, professeurs déduits de l'emploi du temps, objectif, dates | ✅ |
-| 3 | Saisie professeur sur téléphone (QR code, cours en cours, tendance) | à venir |
+| 3 | Saisie professeur sur téléphone (QR code, cours en cours, tendance, remarques du jour) | ✅ |
 | 4 | Synthèses, PDF hebdomadaire familles, purge annuelle avec archive PDF | à venir |
 
 ## Mise en ligne (une seule fois)
@@ -45,6 +45,16 @@ les annulations, les remplacements et le calendrier (vacances, fériés). Réimp
 | Professeurs | commun à tous les professeurs | compléter les fiches (étape 3) |
 
 Changer un mot de passe ferme toutes les sessions ouvertes avec l'ancien.
+
+## Côté professeurs
+
+- **Accès** : onglet « Accès et mots de passe » → QR code et « Affiche à imprimer » à mettre en salle. Le professeur scanne, tape le mot de passe des professeurs, puis choisit son nom (une seule fois par téléphone). Conseil : « Ajouter à l'écran d'accueil » pour avoir une icône.
+- **Cours proposé** : celui en cours d'après l'emploi du temps (15 min avant le début), sinon le dernier commencé. Les autres cours du jour restent accessibles ; les jours précédents non.
+- **Élèves affichés** : élèves présents (groupes et aménagements compris) dont la fiche désigne ce professeur ; pour une séance exceptionnelle ou un remplacement, toutes les fiches des élèves présents.
+- **Saisie** : Travail et Comportement 😊 😐 ☹️, étiquettes facultatives, une phrase, ou « RAS » en un clic. Correction ou effacement possibles le jour même.
+- **Tendance** : 3 pastilles par champ (T, C) = ses 3 derniers cours avec l'élève. « Aujourd'hui · N » affiche les remarques du jour des collègues.
+- **Repli** : « Pas le bon cours ? Choisir une classe » quand l'emploi du temps ne correspond pas.
+- Le mot de passe étant commun, le nom choisi est déclaratif : le serveur limite les professeurs à la journée en cours (écriture et lecture des remarques des collègues) et à leur propre historique récent.
 
 ## Sécurité, en bref
 

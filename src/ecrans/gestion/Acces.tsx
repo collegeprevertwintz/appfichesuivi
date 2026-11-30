@@ -1,11 +1,13 @@
-import { Lock, Unlock } from 'lucide-react'
+import { Lock, Printer, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { CleSecours } from '../../composants/CleSecours'
+import { QrCode } from '../../composants/QrCode'
 import { Alerte, Bouton, Carte, Champ, ChampMotDePasse, message } from '../../composants/ui'
 import { appel } from '../../lib/api'
 import { changerMotDePasse, cleDeSecours, cleExportable, LONGUEUR_MIN, verifierMotDePasse } from '../../lib/compte'
 import type { EtatServeur, Role } from '../../shared/types'
 import type { PropsGestion } from '../EspaceGestion'
+import { Affiche } from './Affiche'
 
 /**
  * Mots de passe des trois profils. Pour en définir un nouveau, le navigateur doit rouvrir la clé d'établissement :
@@ -17,6 +19,7 @@ export function Acces({ etat, session, onEtatChange, onSortir }: PropsGestion) {
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
   const [secours, setSecours] = useState<string | null>(null)
+  const [affiche, setAffiche] = useState(false)
 
   async function deverrouiller(e: React.FormEvent) {
     e.preventDefault()
@@ -33,6 +36,7 @@ export function Acces({ etat, session, onEtatChange, onSortir }: PropsGestion) {
   }
 
   const lienProfs = `${location.origin}/?profil=prof`
+  if (affiche) return <Affiche lien={lienProfs} etablissement={etat.etablissement} onFermer={() => setAffiche(false)} />
 
   return (
     <div className="space-y-5">
@@ -42,7 +46,14 @@ export function Acces({ etat, session, onEtatChange, onSortir }: PropsGestion) {
         <p className="text-sm text-slate-600">
           À communiquer avec le mot de passe des professeurs : <a className="font-mono text-encre underline break-all" href={lienProfs}>{lienProfs}</a>
         </p>
-        <p className="mt-1 text-xs text-slate-500">Le QR code à afficher en salle arrivera avec l'écran de saisie (étape 3).</p>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <QrCode texte={lienProfs} taille={140} />
+          <div className="space-y-2 text-sm text-slate-600">
+            <p>À afficher en salle des professeurs ou dans les salles de cours.</p>
+            <p>Sur le téléphone, « Ajouter à l'écran d'accueil » crée une icône : la session reste ouverte toute l'année.</p>
+            <Bouton variante="secondaire" onClick={() => setAffiche(true)}><Printer className="size-4" /> Affiche à imprimer</Bouton>
+          </div>
+        </div>
       </Carte>
 
       {!cle ? (

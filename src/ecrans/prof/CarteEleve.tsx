@@ -1,0 +1,272 @@
+import { Check, MessageSquare, Pencil, Target } from 'lucide-react'
+import { useState } from 'react'
+import { Alerte, Bouton, cx, message } from '../../composants/ui'
+import type { Fiche } from '../../shared/fiches'
+import { ETIQUETTES, NIVEAUX, niveau, tendance, type Champ, type Niveau, type Saisie } from '../../shared/saisies'
+import type { EleveRef } from '../../shared/types'
+import type { Contexte } from './EspaceProf'
+
+const h = (x: string) => x.replace(':', 'h')
+const CHAMPS: { id: Champ; libelle: string; court: string }[] = [
+  { id: 'travail', libelle: 'Travail', court: 'T' },
+  { id: 'comportement', libelle: 'Comportement', court: 'C' }
+]
+const FOND: Record<Niveau, string> = { 1: 'bg-emerald-100 border-emerald-500', 2: 'bg-amber-100 border-amber-500', 3: 'bg-red-100 border-red-500' }
+
+interface Props {
+  fiche: Fiche
+  eleve: EleveRef
+  contexte: Contexte
+  profId: string
+  jour: string
+  existante: Saisie | null
+  /** saisies passées du professeur (tendance) */
+  historique: Saisie[]
+  /** toutes les saisies du jour (remarques des collègues) */
+  duJour: Saisie[]
+  nomProf: (id: string) => string
+  onSauver: (s: Saisie) => Promise<void>
+  onEffacer: (id: string) => Promise<void>
+}
+
+/** Un élève suivi : tendance, saisie en quelques touches, remarques du jour des collègues. */
+export function CarteEleve(p: Props) {
+  const { eleve, fiche, existante } = p
+  const [edition, setEdition] = useState(!existante)
+  const [travail, setTravail] = useState<Niveau | null>(existante?.travail ?? null)
+  const [comportement, setComportement] = useState<Niveau | null>(existante?.comportement ?? null)
+  const [etiquettes, setEtiquettes] = useState<string[]>(existante?.etiquettes ?? [])
+  const [remarque, setRemarque] = useState(existante?.remarque ?? '')
+  const [voirPhrase, setVoirPhrase] = useState(!!existante?.remarque)
+  const [voirJour, setVoirJour] = useState(false)
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  const niveaux = { travail, comportement }
+  const setNiveau = { travail: setTravail, comportement: setComportement }
+  const passe = tendance(p.historique, eleve.id, p.profId, { date: p.jour, debut: p.contexte.debut })
+  const autres = p.duJour.filter((s) => s.eleveId === eleve.id && s.id !== existante?.id).sort((a, b) => a.debut.localeCompare(b.debut))
+
+  /** étiquettes proposées pour un champ selon le niveau choisi */
+  const proposees = (c: Champ): readonly string[] => {
+    const n = niveaux[c]
+    if (!n) return []
+    return n === 1 ? ETIQUETTES[c].positives : ETIQUETTES[c].negatives
+  }
+
+  async function enregistrer(ras: boolean) {
+    const t = ras ? 1 : travail
+    const c = ras ? 1 : comportement
+    if (!t || !c) return
+    const visibles = new Set([...proposees('travail'), ...proposees('comportement')])
+    const s: Saisie = {
+      id: existante?.id ?? crypto.randomUUID(),
+      date: p.jour,
+      eleveId: eleve.id,
+      profId: p.profId,
+      ficheId: fiche.id,
+      seanceId: p.contexte.seanceId,
+      matiere: p.contexte.matiere,
+      debut: p.contexte.debut,
+      fin: p.contexte.fin,
+      travail: t,
+      comportement: c,
+      etiquettes: ras ? [] : etiquettes.filter((e) => visibles.has(e)),
+      remarque: ras ? '' : remarque.trim(),
+      ras,
+      le: new Date().toISOString()
+    }
+    setOccupe(true)
+    setErreur(null)
+    try {
+      await p.onSauver(s)
+      setTravail(s.travail)
+      setComportement(s.comportement)
+      setEtiquettes(s.etiquettes)
+      setRemarque(s.remarque)
+      setEdition(false)
+    } catch (e) {
+      setErreur(message(e))
+    } finally {
+      setOccupe(false)
+    }
+  }
+
+  async function effacer() {
+    if (!existante) return
+    setOccupe(true)
+    setErreur(null)
+    try {
+      await p.onEffacer(existante.id)
+      setTravail(null)
+      setComportement(null)
+      setEtiquettes([])
+      setRemarque('')
+    } catch (e) {
+      setErreur(message(e))
+    } finally {
+      setOccupe(false)
+    }
+  }
+
+  return (
+    <article className={cx('rounded-2xl border bg-white p-3 shadow-sm', existante && !edition ? 'border-emerald-200' : 'border-slate-200')}>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate font-semibold">
+            {eleve.prenom} {eleve.nom}
+          </h2>
+          <div className="text-xs text-slate-500">{eleve.classe}</div>
+        </div>
+        <Tendance passe={passe} />
+      </header>
+
+      {fiche.objectif && (
+        <p className="mt-1 flex items-start gap-1 text-sm text-slate-700">
+          <Target className="mt-0.5 size-3.5 shrink-0 text-encre" /> {fiche.objectif}
+        </p>
+      )}
+
+      {existante && !edition ? (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2">
+          <div className="min-w-0 text-sm">
+            <div className="flex items-center gap-1 font-medium text-emerald-800">
+              <Check className="size-4" /> {existante.ras ? 'RAS' : 'Enregistré'}
+            </div>
+            {!existante.ras && <Resume s={existante} />}
+          </div>
+          <Bouton variante="secondaire" className="shrink-0 !min-h-10 !px-3 text-sm" onClick={() => setEdition(true)}>
+            <Pencil className="size-3.5" /> Modifier
+          </Bouton>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {CHAMPS.map((c) => (
+            <div key={c.id}>
+              <div className="mb-1 text-sm font-medium text-slate-700">{c.libelle}</div>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={c.libelle}>
+                {NIVEAUX.map((n) => {
+                  const actif = niveaux[c.id] === n.n
+                  return (
+                    <button
+                      key={n.n}
+                      role="radio"
+                      aria-checked={actif}
+                      aria-label={`${c.libelle} : ${n.libelle}`}
+                      onClick={() => setNiveau[c.id](n.n)}
+                      className={cx('min-h-12 rounded-xl border-2 text-2xl transition-colors', actif ? FOND[n.n] : 'border-slate-200 bg-slate-50')}
+                    >
+                      {n.emoji}
+                    </button>
+                  )
+                })}
+              </div>
+              {proposees(c.id).length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {proposees(c.id).map((e) => {
+                    const actif = etiquettes.includes(e)
+                    return (
+                      <button
+                        key={e}
+                        aria-pressed={actif}
+                        onClick={() => setEtiquettes((l) => (actif ? l.filter((x) => x !== e) : [...l, e]))}
+                        className={cx('min-h-9 rounded-full border px-3 text-sm', actif ? 'border-encre bg-encre text-white' : 'border-slate-300 bg-white text-slate-700')}
+                      >
+                        {e}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+
+          {voirPhrase ? (
+            <input
+              value={remarque}
+              onChange={(e) => setRemarque(e.target.value)}
+              maxLength={200}
+              placeholder="Une phrase (facultatif)"
+              aria-label="Remarque"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base focus:border-encre focus:outline-none focus:ring-2 focus:ring-encre/20"
+            />
+          ) : (
+            <button onClick={() => setVoirPhrase(true)} className="flex min-h-9 items-center gap-1 text-sm text-encre">
+              <MessageSquare className="size-3.5" /> Ajouter une phrase
+            </button>
+          )}
+
+          {erreur && <Alerte type="erreur">{erreur}</Alerte>}
+          <div className="grid grid-cols-2 gap-2">
+            <Bouton variante="secondaire" occupe={occupe} onClick={() => void enregistrer(true)} className="!border-emerald-500 !text-emerald-800">
+              😊 RAS
+            </Bouton>
+            <Bouton occupe={occupe} disabled={!travail || !comportement} onClick={() => void enregistrer(false)}>
+              <Check className="size-4" /> Enregistrer
+            </Bouton>
+          </div>
+          {existante && (
+            <div className="flex justify-between">
+              <Bouton variante="discret" className="text-sm" onClick={() => setEdition(false)}>Annuler</Bouton>
+              <Bouton variante="discret" className="text-sm !text-red-700" disabled={occupe} onClick={() => void effacer()}>Effacer la saisie</Bouton>
+            </div>
+          )}
+        </div>
+      )}
+
+      {autres.length > 0 && (
+        <div className="mt-2 border-t border-slate-100 pt-2">
+          <button onClick={() => setVoirJour((v) => !v)} aria-expanded={voirJour} className="flex min-h-9 items-center gap-2 text-sm font-medium text-encre">
+            Aujourd'hui · {autres.length}
+            <span className="flex gap-0.5">
+              {autres.map((s) => (
+                <span key={s.id} className={cx('size-2 rounded-full', niveau(Math.max(s.travail, s.comportement) as Niveau).couleur)} />
+              ))}
+            </span>
+          </button>
+          {voirJour && (
+            <ul className="mt-1 space-y-2">
+              {autres.map((s) => (
+                <li key={s.id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                  <div className="text-xs text-slate-500">
+                    {h(s.debut)} · {s.matiere.toLowerCase()} · {s.profId === p.profId ? 'vous' : p.nomProf(s.profId)}
+                  </div>
+                  {s.ras ? <div>😊 RAS</div> : <Resume s={s} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}
+
+function Resume({ s }: { s: Saisie }) {
+  return (
+    <div className="text-sm text-slate-700">
+      <span className="whitespace-nowrap">Travail {niveau(s.travail).emoji}</span> · <span className="whitespace-nowrap">Comportement {niveau(s.comportement).emoji}</span>
+      {s.etiquettes.length > 0 && <div className="text-xs text-slate-600">{s.etiquettes.join(' · ')}</div>}
+      {s.remarque && <div className="text-xs italic text-slate-600">« {s.remarque} »</div>}
+    </div>
+  )
+}
+
+/** Trois pastilles par champ : les trois derniers cours de ce professeur avec l'élève (de gauche à droite, du plus ancien au plus récent). */
+function Tendance({ passe }: { passe: Saisie[] }) {
+  if (!passe.length) return null
+  const cases = [...Array(3 - passe.length).fill(null), ...passe] as (Saisie | null)[]
+  const titre = passe.map((s) => `${new Date(`${s.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : T ${niveau(s.travail).emoji} C ${niveau(s.comportement).emoji}`).join('\n')
+  return (
+    <div className="shrink-0 text-[10px] leading-none text-slate-500" title={`Vos derniers cours avec cet élève :\n${titre}`} aria-label={`Tendance de vos derniers cours. ${titre}`}>
+      {CHAMPS.map((c) => (
+        <div key={c.id} className="flex items-center justify-end gap-1 py-0.5">
+          <span className="w-2">{c.court}</span>
+          {cases.map((s, i) => (
+            <span key={i} className={cx('size-2.5 rounded-full', s ? niveau(s[c.id]).couleur : 'bg-slate-200')} />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}

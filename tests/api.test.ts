@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Requete } from '../api/_lib/db'
-import { traiter } from '../api/_lib/routes'
+import { aujourdhuiParis, traiter } from '../api/_lib/routes'
 import { chiffrer, dechiffrer, deriver, desenvelopper, envelopper, nouveauSel, nouvelleCle, preuveDeCle } from '../src/shared/crypto'
 import type { Role } from '../src/shared/types'
 
@@ -109,5 +109,32 @@ describe('API', () => {
     expect((await appel('PUT', 'referentiel', { version: 0, donnees: 'r' }, pp)).statut).toBe(403)
     expect((await appel('GET', 'fiches', undefined, prof)).corps).toEqual({ version: 2, donnees: 'f2' })
     expect((await appel('GET', 'inconnu', undefined, prof)).statut).toBe(404)
+  })
+
+  it("saisies : les professeurs n'écrivent que le jour même ; lecture du jour, de leur historique, et tout pour la direction", async () => {
+    const prof = ((await connexion('prof', 'profs2026')).rep.corps as any).jeton
+    const dir = ((await connexion('gestion', 'direction-secrete')).rep.corps as any).jeton
+    const jour = aujourdhuiParis()
+    const hier = aujourdhuiParis(new Date(Date.now() - 86400000))
+    const s = { id: 'a1', date: jour, profId: 'p1', eleveId: 'e1', donnees: 'chiffre' }
+    expect((await appel('PUT', 'saisie', s, prof)).statut).toBe(200)
+    expect((await appel('PUT', 'saisie', { ...s, donnees: 'corrige' }, prof)).statut).toBe(200)
+    expect((await appel('PUT', 'saisie', { ...s, id: 'a2', date: hier }, prof)).statut).toBe(403)
+    expect((await appel('PUT', 'saisie', { ...s, profId: 'p2' }, prof)).statut).toBe(403) // ligne d'un autre professeur
+    expect((await appel('PUT', 'saisie', s, dir)).statut).toBe(403)
+    expect((await appel('PUT', 'saisie', { ...s, id: "a'; DROP" }, prof)).statut).toBe(400)
+    await appel('PUT', 'saisie', { ...s, id: 'b1', profId: 'p2', eleveId: 'e1' }, prof)
+
+    const duJour = (await appel('POST', 'saisies-lire', { date: jour }, prof)).corps as any
+    expect(duJour.saisies.map((x: any) => [x.id, x.donnees])).toEqual([['a1', 'corrige'], ['b1', 'chiffre']])
+    expect((await appel('POST', 'saisies-lire', { date: hier }, prof)).statut).toBe(403)
+    expect(((await appel('POST', 'saisies-lire', { prof: 'p1', depuis: hier }, prof)).corps as any).saisies).toHaveLength(1)
+    expect((await appel('POST', 'saisies-lire', { depuis: hier }, prof)).statut).toBe(400)
+    expect((await appel('POST', 'saisies-lire', { prof: 'p1', depuis: '2020-01-01' }, prof)).statut).toBe(403)
+    expect(((await appel('POST', 'saisies-lire', { depuis: '2020-01-01', jusqua: jour }, dir)).corps as any).saisies).toHaveLength(2)
+    expect((await appel('POST', 'saisies-lire', { date: jour })).statut).toBe(401)
+
+    expect((await appel('POST', 'saisie-supprimer', { id: 'a1' }, prof)).statut).toBe(200)
+    expect((await appel('POST', 'saisie-supprimer', { id: 'a1' }, prof)).statut).toBe(403)
   })
 })

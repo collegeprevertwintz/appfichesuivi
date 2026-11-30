@@ -4,6 +4,7 @@ import { Alerte, Bouton, message } from './composants/ui'
 import { Connexion } from './ecrans/Connexion'
 import { EspaceGestion } from './ecrans/EspaceGestion'
 import { Initialisation } from './ecrans/Initialisation'
+import { EspaceProf } from './ecrans/prof/EspaceProf'
 import { appel, definirJeton, quandSessionExpire } from './lib/api'
 import { deconnecter, lireEtat } from './lib/compte'
 import { lireSession, type Session } from './lib/session'
@@ -74,7 +75,7 @@ export function App() {
   return (
     <Cadre etablissement={etat.etablissement} role={LIBELLES_ROLES[session.role]} onSortir={() => void sortir()} large={session.role !== 'prof'}>
       {session.role !== 'prof' && <EspaceGestion etat={etat} session={session} onEtatChange={setEtat} onSortir={sortir} />}
-      {session.role === 'prof' && <Alerte type="info">Connexion réussie. La saisie sur téléphone arrive à l'étape 3.</Alerte>}
+      {session.role === 'prof' && <EspaceProf session={session} />}
     </Cadre>
   )
 }

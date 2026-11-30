@@ -40,6 +40,15 @@ const BLOCS: Record<string, Role[]> = {
   fiches: ['gestion', 'pp']
 }
 const MAX_BLOC = 4_000_000
+const MAX_SAISIE = 8_000
+/** Historique qu'un professeur peut relire (ses propres saisies, pour la tendance). */
+const HISTORIQUE_PROF_JOURS = 120
+
+/** Date du jour à Paris (AAAA-MM-JJ), quelle que soit l'heure du serveur. */
+export const aujourdhuiParis = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' })
+const ilYa = (jours: number) => aujourdhuiParis(new Date(Date.now() - jours * 86400000))
+const estDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+const estId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(v)
 
 class ErreurHttp extends Error {
   constructor(public statut: number, message: string) {
@@ -207,6 +216,55 @@ async function router(q: Requete, m: string, route: string, corps: any, entetes:
       i!.etablissement = corps.etablissement.trim()
       await ecrireInstallation(q, i!)
       return ok(etatPublic(i))
+    }
+
+    case 'POST saisies-lire': {
+      // Professeur : toutes les saisies du jour (remarques des collègues) ou son propre historique récent.
+      // Direction et PP délégués : n'importe quelle période (synthèses).
+      const j = session(i, entetes)
+      const { date, prof, depuis, jusqua } = corps
+      if (date !== undefined) {
+        if (!estDate(date)) refuser(400, 'Date invalide.')
+        if (j.r === 'prof' && date !== aujourdhuiParis()) refuser(403, "Les professeurs ne consultent que les saisies du jour.")
+        return ok({ saisies: await q(`SELECT id, jour, prof_id, eleve_id, donnees FROM saisies WHERE jour = $1`, [date]) })
+      }
+      if (!estDate(depuis) || (jusqua !== undefined && !estDate(jusqua))) refuser(400, 'Période invalide.')
+      if (j.r === 'prof') {
+        if (!estId(prof)) refuser(400, 'Professeur manquant.')
+        if (depuis < ilYa(HISTORIQUE_PROF_JOURS)) refuser(403, 'Historique limité aux derniers mois.')
+      }
+      if (prof !== undefined && !estId(prof)) refuser(400, 'Professeur invalide.')
+      const fin = jusqua ?? '9999-12-31'
+      const lignes = prof
+        ? await q(`SELECT id, jour, prof_id, eleve_id, donnees FROM saisies WHERE prof_id = $1 AND jour >= $2 AND jour <= $3 ORDER BY jour`, [prof, depuis, fin])
+        : await q(`SELECT id, jour, prof_id, eleve_id, donnees FROM saisies WHERE jour >= $1 AND jour <= $2 ORDER BY jour`, [depuis, fin])
+      return ok({ saisies: lignes })
+    }
+
+    case 'PUT saisie': {
+      // Saisie (ou correction) du jour uniquement : pas de retour sur les jours précédents.
+      session(i, entetes, 'prof')
+      const { id, date, profId, eleveId, donnees } = corps
+      if (!estId(id) || !estId(profId) || !estId(eleveId)) refuser(400, 'Saisie invalide.')
+      if (!chaine(donnees, MAX_SAISIE)) refuser(413, 'Saisie trop volumineuse.')
+      if (date !== aujourdhuiParis()) refuser(403, "La saisie n'est possible que pour la journée en cours.")
+      const r = await q(
+        `INSERT INTO saisies (id, jour, prof_id, eleve_id, donnees) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO UPDATE SET donnees = EXCLUDED.donnees, modifie_le = now()
+         WHERE saisies.jour = EXCLUDED.jour AND saisies.prof_id = EXCLUDED.prof_id AND saisies.eleve_id = EXCLUDED.eleve_id
+         RETURNING id`,
+        [id, date, profId, eleveId, donnees]
+      )
+      if (!r.length) refuser(403, 'Cette saisie ne peut plus être modifiée.')
+      return ok()
+    }
+
+    case 'POST saisie-supprimer': {
+      session(i, entetes, 'prof')
+      if (!estId(corps.id)) refuser(400, 'Saisie invalide.')
+      const r = await q(`DELETE FROM saisies WHERE id = $1 AND jour = $2 RETURNING id`, [corps.id, aujourdhuiParis()])
+      if (!r.length) refuser(403, 'Seules les saisies du jour peuvent être effacées.')
+      return ok()
     }
 
     case 'POST recuperation': {
