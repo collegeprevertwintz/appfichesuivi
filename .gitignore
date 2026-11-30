@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vercel/
+.dev-db/
+.env*
+*.xlsx
+*.xls
+*.csv
+*.xml
+!index.html
+.DS_Store

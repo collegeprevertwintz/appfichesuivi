@@ -1,0 +1,59 @@
+# Fiches de suivi
+
+Application web de fiches de suivi des élèves pour un collège : la direction (ou un professeur principal délégué) crée des fiches,
+les professeurs les complètent en quelques secondes depuis leur téléphone, la direction et les PP en font la synthèse.
+
+**Données chiffrées de bout en bout** : tout est chiffré dans le navigateur avant d'être envoyé. Le serveur (Vercel + base Neon)
+ne stocke que des données illisibles et ne connaît aucun mot de passe.
+
+## État d'avancement
+
+| Étape | Contenu | État |
+|---|---|---|
+| 1 | Socle, chiffrement, 3 mots de passe, imports SIECLE + EDT MBN, calendrier | ✅ |
+| 2 | Création des fiches (direction ou PP délégués) | à venir |
+| 3 | Saisie professeur sur téléphone (QR code, cours en cours, tendance) | à venir |
+| 4 | Synthèses, PDF hebdomadaire familles, purge annuelle avec archive PDF | à venir |
+
+## Mise en ligne (une seule fois)
+
+1. **GitHub** : double-cliquez sur `creer-depot.command`. Il crée le dépôt privé `SebTheGeek68/AppFicheSuivi` et y envoie le code.
+2. **Vercel** : sur vercel.com → *Add New… → Project* → importez `AppFicheSuivi`. Ne changez aucun réglage → *Deploy*.
+3. **Base de données** : dans le projet Vercel → onglet *Storage* → *Create Database* → **Neon** (Postgres).
+   Choisissez la région **Frankfurt (eu-central-1)**, puis *Connect* au projet. Vercel ajoute seul la variable `DATABASE_URL`.
+4. Onglet *Deployments* → les trois points du dernier déploiement → *Redeploy* (pour qu'il voie la base).
+5. Ouvrez l'adresse du site : l'écran de **mise en service** demande le nom de l'établissement et les trois mots de passe,
+   puis affiche la **clé de secours** à imprimer.
+
+## Mises à jour
+
+Remplacez les fichiers du dossier par la nouvelle version, puis double-cliquez sur `mettre-a-jour-github.command`.
+Vercel redéploie automatiquement à chaque envoi.
+
+## Les trois profils
+
+| Profil | Mot de passe | Peut |
+|---|---|---|
+| Équipe de direction | propre à la direction (10 caractères min.) | tout : imports, calendrier, mots de passe, fiches, synthèses |
+| PP délégués | commun à tous les PP délégués | créer des fiches, consulter les synthèses (étapes 2 et 4) |
+| Professeurs | commun à tous les professeurs | compléter les fiches (étape 3) |
+
+Changer un mot de passe ferme toutes les sessions ouvertes avec l'ancien.
+
+## Sécurité, en bref
+
+- Une clé d'établissement (AES-256) chiffre tout. Chaque mot de passe, étiré par PBKDF2 (600 000 tours), « enveloppe » une copie de cette clé.
+- Le serveur reçoit seulement un jeton dérivé du mot de passe (il n'en garde qu'une empreinte) et applique les droits de chaque profil.
+- Les fichiers SIECLE et EDT sont lus dans le navigateur ; seules les données utiles (nom, prénom, classe, date de naissance, formation ; emploi du temps) sont chiffrées et envoyées.
+- **Clé de secours** : imprimée à la mise en service, elle permet de redéfinir le mot de passe de la direction. Sans elle et sans ce mot de passe, les données sont perdues.
+- Dépôt GitHub : le `.gitignore` et les scripts refusent tout fichier `.xml`, `.xlsx` ou `.csv` (exports d'élèves).
+
+## Développement
+
+```
+npm install
+npm run dev      # http://localhost:5173 — base Postgres embarquée dans .dev-db/, pas besoin de Vercel
+npm test         # tests (chiffrement, imports, serveur)
+npm run build
+```
+Node.js 20 ou plus. Les lecteurs SIECLE et EDT viennent de PerdirNote (`src/imports/`).

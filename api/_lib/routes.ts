@@ -1,0 +1,213 @@
+/**
+ * Logique du serveur, indépendante de Vercel (testable avec une base en mémoire).
+ * Le serveur ne fait que : vérifier les jetons, appliquer les droits de chaque rôle, et stocker des blocs chiffrés.
+ */
+import type { EtatServeur, Role, RolePublic, RoleSecret } from '../../src/shared/types.js'
+import { preparer, type Requete } from './db.js'
+import { DUREES, egal, empreinte, nouveauSecret, signer, verifier, type Jeton } from './securite.js'
+
+export interface Reponse {
+  statut: number
+  corps: unknown
+}
+
+interface RoleStocke {
+  sel: string
+  iterations: number
+  authEmpreinte: string
+  cle: string
+  gen: number
+  echecs: number
+  bloqueJusqua: number
+}
+
+interface Installation {
+  etablissement: string
+  secret: string
+  preuveEmpreinte: string
+  roles: Partial<Record<Role, RoleStocke | null>>
+  creeLe: string
+}
+
+const ROLES: Role[] = ['gestion', 'pp', 'prof']
+const MAX_BLOC = 4_000_000
+
+class ErreurHttp extends Error {
+  constructor(public statut: number, message: string) {
+    super(message)
+  }
+}
+const refuser = (statut: number, message: string): never => {
+  throw new ErreurHttp(statut, message)
+}
+
+// ------------------------------------------------------------------ installation
+
+async function lireInstallation(q: Requete): Promise<Installation | null> {
+  const [l] = await q(`SELECT valeur FROM config WHERE cle = 'installation'`)
+  return (l?.valeur as Installation) ?? null
+}
+
+async function ecrireInstallation(q: Requete, i: Installation): Promise<void> {
+  await q(`UPDATE config SET valeur = $1 WHERE cle = 'installation'`, [JSON.stringify(i)])
+}
+
+function etatPublic(i: Installation | null): EtatServeur {
+  if (!i) return { initialise: false, etablissement: null, roles: {} }
+  const roles: Partial<Record<Role, RolePublic>> = {}
+  for (const r of ROLES) {
+    const x = i.roles[r]
+    roles[r] = x ? { sel: x.sel, iterations: x.iterations, actif: true } : { sel: '', iterations: 0, actif: false }
+  }
+  return { initialise: true, etablissement: i.etablissement, roles }
+}
+
+// ------------------------------------------------------------------ validation
+
+const chaine = (v: unknown, max = 1000): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
+const estRole = (v: unknown): v is Role => typeof v === 'string' && (ROLES as string[]).includes(v)
+
+function roleSecret(v: unknown): RoleSecret {
+  const x = v as RoleSecret
+  if (!x || !chaine(x.sel, 100) || !chaine(x.auth, 100) || !chaine(x.cle, 200) || !Number.isInteger(x.iterations) || x.iterations < 100_000) {
+    refuser(400, 'Paramètres de mot de passe invalides.')
+  }
+  return { sel: x.sel, iterations: x.iterations, auth: x.auth, cle: x.cle }
+}
+
+const stocker = (s: RoleSecret, gen: number): RoleStocke => ({ sel: s.sel, iterations: s.iterations, authEmpreinte: empreinte(s.auth), cle: s.cle, gen, echecs: 0, bloqueJusqua: 0 })
+
+// ------------------------------------------------------------------ sessions
+
+function session(i: Installation | null, entetes: Record<string, string | undefined>, ...autorises: Role[]): Jeton {
+  if (!i) refuser(409, "L'application n'est pas encore initialisée.")
+  const brut = (entetes.authorization ?? '').replace(/^Bearer\s+/i, '')
+  const j = brut ? verifier(brut, i!.secret) : null
+  const role = j ? i!.roles[j.r] : null
+  if (!j || !role || role.gen !== j.g) refuser(401, 'Session expirée : reconnectez-vous.')
+  if (autorises.length && !autorises.includes(j!.r)) refuser(403, "Ce profil n'a pas accès à cette fonction.")
+  return j!
+}
+
+// ------------------------------------------------------------------ routes
+
+export async function traiter(q: Requete, methode: string, route: string, corps: any, entetes: Record<string, string | undefined>): Promise<Reponse> {
+  try {
+    await preparer(q)
+    return await router(q, methode.toUpperCase(), route, corps ?? {}, entetes)
+  } catch (e) {
+    if (e instanceof ErreurHttp) return { statut: e.statut, corps: { erreur: e.message } }
+    console.error(e)
+    return { statut: 500, corps: { erreur: 'Erreur du serveur.' } }
+  }
+}
+
+async function router(q: Requete, m: string, route: string, corps: any, entetes: Record<string, string | undefined>): Promise<Reponse> {
+  const i = await lireInstallation(q)
+  const ok = (c: unknown = { ok: true }): Reponse => ({ statut: 200, corps: c })
+
+  switch (`${m} ${route}`) {
+    case 'GET etat':
+      return ok(etatPublic(i))
+
+    case 'POST initialiser': {
+      if (i) refuser(409, "L'application est déjà initialisée.")
+      if (!chaine(corps.etablissement, 120)) refuser(400, "Nom de l'établissement manquant.")
+      if (!chaine(corps.preuve, 100)) refuser(400, 'Preuve de clé manquante.')
+      const inst: Installation = {
+        etablissement: corps.etablissement.trim(),
+        secret: nouveauSecret(),
+        preuveEmpreinte: empreinte(corps.preuve),
+        roles: {
+          gestion: stocker(roleSecret(corps.roles?.gestion), 1),
+          prof: stocker(roleSecret(corps.roles?.prof), 1),
+          pp: corps.roles?.pp ? stocker(roleSecret(corps.roles.pp), 1) : null
+        },
+        creeLe: new Date().toISOString()
+      }
+      const r = await q(`INSERT INTO config (cle, valeur) VALUES ('installation', $1) ON CONFLICT (cle) DO NOTHING RETURNING cle`, [JSON.stringify(inst)])
+      if (!r.length) refuser(409, "L'application est déjà initialisée.")
+      return ok()
+    }
+
+    case 'POST connexion': {
+      if (!i) refuser(409, "L'application n'est pas encore initialisée.")
+      if (!estRole(corps.role) || !chaine(corps.auth, 100)) refuser(400, 'Requête invalide.')
+      const role = i!.roles[corps.role as Role]
+      if (!role) refuser(403, 'Ce profil de connexion est désactivé.')
+      const maintenant = Date.now()
+      if (role!.bloqueJusqua > maintenant) {
+        refuser(429, `Trop d'essais : réessayez dans ${Math.ceil((role!.bloqueJusqua - maintenant) / 1000)} s.`)
+      }
+      if (!egal(empreinte(corps.auth), role!.authEmpreinte)) {
+        role!.echecs++
+        if (role!.echecs >= 5) role!.bloqueJusqua = maintenant + Math.min(15 * 60_000, 30_000 * 2 ** (role!.echecs - 5))
+        await ecrireInstallation(q, i!)
+        refuser(401, 'Mot de passe incorrect.')
+      }
+      if (role!.echecs) {
+        role!.echecs = 0
+        role!.bloqueJusqua = 0
+        await ecrireInstallation(q, i!)
+      }
+      const exp = maintenant + DUREES[corps.role as Role]
+      return ok({ jeton: signer({ r: corps.role, g: role!.gen, exp }, i!.secret), cle: role!.cle, expire: exp })
+    }
+
+    case 'GET session': {
+      const j = session(i, entetes)
+      return ok({ role: j.r, expire: j.exp, etablissement: i!.etablissement })
+    }
+
+    case 'GET referentiel': {
+      session(i, entetes)
+      const [l] = await q(`SELECT donnees, version FROM blocs WHERE nom = 'referentiel'`)
+      return ok(l ? { version: l.version, donnees: l.donnees } : { version: 0, donnees: null })
+    }
+
+    case 'PUT referentiel': {
+      session(i, entetes, 'gestion')
+      if (!chaine(corps.donnees, MAX_BLOC)) refuser(413, 'Données manquantes ou trop volumineuses.')
+      if (!Number.isInteger(corps.version) || corps.version < 0) refuser(400, 'Version manquante.')
+      const v = corps.version as number
+      const r =
+        v === 0
+          ? await q(`INSERT INTO blocs (nom, donnees, version) VALUES ('referentiel', $1, 1) ON CONFLICT (nom) DO NOTHING RETURNING version`, [corps.donnees])
+          : await q(`UPDATE blocs SET donnees = $1, version = version + 1, modifie_le = now() WHERE nom = 'referentiel' AND version = $2 RETURNING version`, [corps.donnees, v])
+      if (!r.length) refuser(409, "Les données ont été modifiées depuis un autre poste : rechargez la page avant d'enregistrer.")
+      return ok({ version: r[0].version })
+    }
+
+    case 'PUT role': {
+      session(i, entetes, 'gestion')
+      if (!estRole(corps.role)) refuser(400, 'Profil inconnu.')
+      const r = corps.role as Role
+      const avant = i!.roles[r]
+      if (corps.secret === null) {
+        if (r !== 'pp') refuser(400, 'Seule la délégation aux professeurs principaux peut être désactivée.')
+        i!.roles.pp = null
+      } else {
+        i!.roles[r] = stocker(roleSecret(corps.secret), (avant?.gen ?? 0) + 1)
+      }
+      await ecrireInstallation(q, i!)
+      return ok(etatPublic(i))
+    }
+
+    case 'PUT etablissement': {
+      session(i, entetes, 'gestion')
+      if (!chaine(corps.etablissement, 120)) refuser(400, "Nom de l'établissement manquant.")
+      i!.etablissement = corps.etablissement.trim()
+      await ecrireInstallation(q, i!)
+      return ok(etatPublic(i))
+    }
+
+    case 'POST recuperation': {
+      if (!i) refuser(409, "L'application n'est pas encore initialisée.")
+      if (!chaine(corps.preuve, 100) || !egal(empreinte(corps.preuve), i!.preuveEmpreinte)) refuser(401, 'Clé de secours incorrecte.')
+      i!.roles.gestion = stocker(roleSecret(corps.gestion), (i!.roles.gestion?.gen ?? 0) + 1)
+      await ecrireInstallation(q, i!)
+      return ok()
+    }
+  }
+  return { statut: 404, corps: { erreur: 'Route inconnue.' } }
+}

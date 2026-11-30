@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --color-encre: #1e3a5f;
+  --color-encre-clair: #2c5282;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { @apply bg-slate-50 text-slate-800 antialiased; }
+
+@media print {
+  .pas-imprimer { display: none !important; }
+  body { background: white; }
+}
