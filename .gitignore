@@ -9,3 +9,5 @@ dist/
 *.xml
 !index.html
 .DS_Store
+.comptes-github
+.compte-github-actif

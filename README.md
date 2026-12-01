@@ -17,8 +17,8 @@ ne stocke que des données illisibles et ne connaît aucun mot de passe.
 
 ## Mise en ligne (une seule fois)
 
-1. **GitHub** : double-cliquez sur `creer-depot.command`. Il crée le dépôt privé `SebTheGeek68/AppFicheSuivi` et y envoie le code.
-2. **Vercel** : sur vercel.com → *Add New… → Project* → importez `AppFicheSuivi`. Ne changez aucun réglage → *Deploy*.
+1. **GitHub** : créez un dépôt **privé et vide** (sans README) sur le compte voulu, puis double-cliquez sur `mettre-a-jour-github.command` → `a` (ajouter un compte) → collez l'adresse du dépôt. À la demande de mot de passe, collez un **jeton** du compte (github.com → Settings → Developer settings → Personal access tokens → Tokens (classic) → case « repo »).
+2. **Vercel** : sur vercel.com → *Add New… → Project* → importez le dépôt. Ne changez aucun réglage → *Deploy*.
 3. **Base de données** : dans le projet Vercel → onglet *Storage* → *Create Database* → **Neon** (Postgres).
    Choisissez la région **Frankfurt (eu-central-1)**, puis *Connect* au projet. Vercel ajoute seul la variable `DATABASE_URL`.
 4. Onglet *Deployments* → les trois points du dernier déploiement → *Redeploy* (pour qu'il voie la base).
@@ -27,8 +27,18 @@ ne stocke que des données illisibles et ne connaît aucun mot de passe.
 
 ## Mises à jour
 
-Remplacez les fichiers du dossier par la nouvelle version, puis double-cliquez sur `mettre-a-jour-github.command`.
-Vercel redéploie automatiquement à chaque envoi.
+Double-cliquez sur `mettre-a-jour-github.command`. Il affiche les comptes GitHub enregistrés (➜ = compte utilisé) :
+**Entrée** publie avec ce compte, un **numéro** en choisit un autre, **a** ajoute un compte, **s** en retire un de la liste.
+La liste reste sur ce Mac (fichier `.comptes-github`, jamais envoyé sur GitHub). Le projet Vercel relié au dépôt redéploie automatiquement.
+
+## Changer de compte GitHub et de compte Vercel
+
+1. Avec le nouveau compte GitHub : créez le dépôt privé (sans README ; s'il en a un, le script propose de le remplacer).
+2. `mettre-a-jour-github.command` → `a` → adresse du nouveau dépôt → jeton du nouveau compte. Le code y est envoyé.
+3. Sur vercel.com, connecté avec le nouveau compte Vercel (le plus simple : *Continue with GitHub* avec le compte de l'établissement) :
+   refaites les étapes 2 à 5 de « Mise en ligne ». Le nouveau site a une nouvelle adresse et une base vide :
+   nouvelle mise en service, nouvel import de l'emploi du temps, et **réimprimez le QR code** (il pointe vers l'adresse du site).
+4. Quand tout fonctionne, l'ancien projet Vercel et l'ancien dépôt peuvent être supprimés (Settings → tout en bas), et l'ancien compte retiré de la liste (`s`).
 
 ## Import
 
