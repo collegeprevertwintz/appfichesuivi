@@ -1,6 +1,6 @@
 /** Calculs des synthèses (période, répartitions, regroupements). Fonctions pures, testées. */
 import { ajouterJours, lundiDe, type CalendrierEdt } from './edt'
-import { ETIQUETTES, type Niveau, type Saisie } from './saisies'
+import { ANCIENNES_NEGATIVES, ETIQUETTES, type Niveau, type Saisie } from './saisies'
 
 export type TypePeriode = 'jour' | 'semaine' | 'mois' | 'periode' | 'annee'
 
@@ -71,17 +71,23 @@ const vide = (): Repartition => ({ 1: 0, 2: 0, 3: 0 })
 
 export interface Groupe {
   cle: string
+  /** cours renseignés avec l'élève présent */
   total: number
   ras: number
+  absences: number
   travail: Repartition
   comportement: Repartition
   etiquettes: [string, number][]
 }
 
 function regrouper(saisies: Saisie[], cle: string): Groupe {
-  const g: Groupe = { cle, total: 0, ras: 0, travail: vide(), comportement: vide(), etiquettes: [] }
+  const g: Groupe = { cle, total: 0, ras: 0, absences: 0, travail: vide(), comportement: vide(), etiquettes: [] }
   const et = new Map<string, number>()
   for (const s of saisies) {
+    if (s.absent) {
+      g.absences++
+      continue
+    }
     g.total++
     if (s.ras) g.ras++
     g.travail[s.travail]++
@@ -101,13 +107,20 @@ export function grouperPar(saisies: Saisie[], cle: (s: Saisie) => string): Group
 export const global = (saisies: Saisie[]) => regrouper(saisies, 'tout')
 
 /** Étiquettes classées : difficultés d'abord, puis points positifs. */
-const NEGATIVES = new Set<string>([...ETIQUETTES.travail.negatives, ...ETIQUETTES.comportement.negatives])
+const NEGATIVES = new Set<string>([
+  ...ETIQUETTES.travail.moyennes,
+  ...ETIQUETTES.travail.difficiles,
+  ...ETIQUETTES.comportement.moyennes,
+  ...ETIQUETTES.comportement.difficiles,
+  ...ANCIENNES_NEGATIVES
+])
 export const estNegative = (e: string) => NEGATIVES.has(e)
 
 /** Une semaine de l'évolution d'un élève. */
 export interface Semaine {
   lundi: string
   total: number
+  absences: number
   travail: Repartition
   comportement: Repartition
 }
@@ -118,7 +131,7 @@ export function parSemaine(saisies: Saisie[], debut: string, fin: string): Semai
   for (let l = lundiDe(debut); l <= fin; l = ajouterJours(l, 7)) {
     const v = ajouterJours(l, 6)
     const g = regrouper(saisies.filter((s) => s.date >= l && s.date <= v), l)
-    out.push({ lundi: l, total: g.total, travail: g.travail, comportement: g.comportement })
+    out.push({ lundi: l, total: g.total, absences: g.absences, travail: g.travail, comportement: g.comportement })
   }
   return out
 }

@@ -88,7 +88,7 @@ export function Synthese({ cle, referentiel: ref, fiches, etablissement }: { cle
     )
 
   const g = global(filtrees)
-  const parMatiere = grouperPar(filtrees, (s) => capital(s.matiere))
+  const parMatiere = grouperPar(filtrees, (s) => capital(s.matiere)).filter((x) => x.total)
   const maxEtiquette = Math.max(...g.etiquettes.map(([, n]) => n), 1)
 
   return (
@@ -132,7 +132,7 @@ export function Synthese({ cle, referentiel: ref, fiches, etablissement }: { cle
       {saisies && (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Chiffre valeur={g.total} libelle={`cours renseignés${g.ras ? `, dont ${g.ras} RAS` : ''}`} />
+            <Chiffre valeur={g.total} libelle={`cours renseignés${g.ras ? `, dont ${g.ras} RAS` : ''}${g.absences ? ` · ${g.absences} absence${g.absences > 1 ? 's' : ''}` : ''}`} />
             <Carte className="sm:col-span-2">
               <div className="space-y-3">
                 <BarreRepartition r={g.travail} libelle="Travail" />
@@ -177,7 +177,7 @@ export function Synthese({ cle, referentiel: ref, fiches, etablissement }: { cle
                         <td className="w-40 px-2 py-1.5"><BarreRepartition r={x.travail} compacte /></td>
                         <td className="w-40 px-2 py-1.5"><BarreRepartition r={x.comportement} compacte /></td>
                         <td className="px-2 py-1.5 text-xs text-slate-600">
-                          {x.etiquettes.filter(([e]) => estNegative(e)).slice(0, 3).map(([e, n]) => `${e} (${n})`).join(' · ')}
+                          {[...(x.absences ? [`Absent (${x.absences})`] : []), ...x.etiquettes.filter(([e]) => estNegative(e)).slice(0, 3).map(([e, n]) => `${e} (${n})`)].join(' · ')}
                         </td>
                       </tr>
                     ))}

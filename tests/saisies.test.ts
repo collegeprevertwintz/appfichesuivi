@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { lireExportKosmos } from '../src/imports/kosmos'
 import { appliquerEdt, referentielVide } from '../src/imports/referentiel'
 import { fichesDeLaClasse, fichesDeLaSeance, seanceAProposer, seanceCourante, seancesDuProf, type Fiche } from '../src/shared/fiches'
-import { tendance, type Saisie } from '../src/shared/saisies'
+import { ETIQUETTES, etiquettesDuNiveau, tendance, type Saisie } from '../src/shared/saisies'
 import { exportKosmos } from './fixtures'
 
 const ref = appliquerEdt(referentielVide(), lireExportKosmos(exportKosmos()), 'e.xml')
@@ -64,5 +64,21 @@ describe('saisie professeur', () => {
     expect(tendance(h, 'e1', 'p1', { date: '2026-11-24', debut: '10:00' }).map((x) => x.travail)).toEqual([3, 2, 1])
     expect(tendance(h, 'e1', 'p1', { date: '2026-11-24', debut: '08:00' }).map((x) => x.date)).toEqual(['2026-11-12', '2026-11-17', '2026-11-19'])
     expect(tendance([], 'e1', 'p1', { date: '2026-11-24', debut: '08:00' })).toEqual([])
+  })
+
+  it('tendance : les cours où l\'élève était absent sont ignorés', () => {
+    const s = (date: string, travail: 1 | 2 | 3, absent = false) => ({ id: date, date, debut: '08:00', profId: 'p1', eleveId: 'e1', travail, comportement: 1, ...(absent ? { absent: true } : {}) }) as Saisie
+    const h = [s('2026-11-10', 3), s('2026-11-12', 2), s('2026-11-17', 1, true), s('2026-11-19', 1)]
+    expect(tendance(h, 'e1', 'p1', { date: '2026-11-24', debut: '08:00' }).map((x) => x.date)).toEqual(['2026-11-10', '2026-11-12', '2026-11-19'])
+  })
+
+  it('étiquettes différentes pour Bien, Moyen et Difficile', () => {
+    for (const c of ['travail', 'comportement'] as const) {
+      const [b, m, d] = [1, 2, 3].map((n) => etiquettesDuNiveau(c, n as 1 | 2 | 3))
+      expect(b).toEqual(ETIQUETTES[c].positives)
+      expect(m.length).toBeGreaterThan(2)
+      expect(d.length).toBeGreaterThan(2)
+      expect(m.filter((e) => d.includes(e) || b.includes(e))).toEqual([])
+    }
   })
 })

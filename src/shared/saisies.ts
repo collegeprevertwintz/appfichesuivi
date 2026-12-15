@@ -23,6 +23,8 @@ export interface Saisie {
   remarque: string
   /** « Rien à signaler » en un clic */
   ras: boolean
+  /** Élève absent au cours : pas d'appréciation (travail et comportement ne comptent pas dans les synthèses). */
+  absent?: boolean
   le: string
 }
 
@@ -42,17 +44,29 @@ export const NIVEAUX: { n: Niveau; emoji: string; libelle: string; couleur: stri
 ]
 export const niveau = (n: Niveau) => NIVEAUX[n - 1]
 
-/** Étiquettes courtes proposées pour préciser sans écrire. */
+/**
+ * Étiquettes courtes proposées pour préciser sans écrire, selon le niveau choisi :
+ * Bien → positives, Moyen → moyennes (difficultés légères), Difficile → difficiles (situations sérieuses).
+ */
 export const ETIQUETTES = {
   travail: {
     positives: ['Travail soigné', 'Participation', 'Progrès', 'Autonome'],
-    negatives: ['Pas de matériel', 'Travail non fait', "Pas d'investissement", 'Inattentif', 'Leçon non sue']
+    moyennes: ['Travail incomplet', 'Peu de participation', 'Inattentif', 'Leçon mal sue', 'Matériel incomplet'],
+    difficiles: ['Travail non fait', 'Refus de travail', 'Pas de matériel', 'Leçon non sue', 'Aucun investissement']
   },
   comportement: {
     positives: ['Calme', 'Respectueux', 'Aidant'],
-    negatives: ['Bavardages', 'Agitation', 'Insolence', 'Téléphone', 'Retard', 'Refus de travail', 'Exclusion de cours']
+    moyennes: ['Bavardages', 'Agitation', "Rappels à l'ordre", 'Retard', 'Distrait les autres'],
+    difficiles: ['Insolence', 'Perturbe le cours', 'Téléphone', 'Refus des consignes', 'Exclusion de cours']
   }
 } as const
+
+/** Étiquettes proposées pour un champ et un niveau. */
+export const etiquettesDuNiveau = (c: Champ, n: Niveau): readonly string[] =>
+  n === 1 ? ETIQUETTES[c].positives : n === 2 ? ETIQUETTES[c].moyennes : ETIQUETTES[c].difficiles
+
+/** Anciennes étiquettes négatives (avant la séparation Moyen / Difficile), pour les saisies déjà faites. */
+export const ANCIENNES_NEGATIVES = ["Pas d'investissement", 'Inattentif', 'Bavardages', 'Agitation', 'Retard', 'Refus de travail'] as const
 
 export type Champ = keyof typeof ETIQUETTES
 
@@ -60,12 +74,12 @@ export type Champ = keyof typeof ETIQUETTES
 export const contexteSaisie = (s: Pick<Saisie, 'id' | 'date' | 'profId' | 'eleveId'>) => `saisie/${s.id}/${s.date}/${s.profId}/${s.eleveId}`
 
 /**
- * Tendance : les `n` dernières saisies du professeur pour cet élève, avant le cours en cours,
+ * Tendance : les `n` dernières saisies du professeur pour cet élève (hors absences), avant le cours en cours,
  * de la plus ancienne à la plus récente.
  */
 export function tendance(historique: Saisie[], eleveId: string, profId: string, avant: { date: string; debut: string }, n = 3): Saisie[] {
   return historique
-    .filter((s) => s.eleveId === eleveId && s.profId === profId && (s.date < avant.date || (s.date === avant.date && s.debut < avant.debut)))
+    .filter((s) => !s.absent && s.eleveId === eleveId && s.profId === profId && (s.date < avant.date || (s.date === avant.date && s.debut < avant.debut)))
     .sort((a, b) => a.date.localeCompare(b.date) || a.debut.localeCompare(b.debut))
     .slice(-n)
 }

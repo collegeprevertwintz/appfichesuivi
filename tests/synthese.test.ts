@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendrierEdt } from '../src/shared/edt'
 import type { Saisie } from '../src/shared/saisies'
-import { bornes, decaler, global, grouperPar, parSemaine, partBien, periodesUtiles } from '../src/shared/synthese'
+import { bornes, decaler, estNegative, global, grouperPar, parSemaine, partBien, periodesUtiles } from '../src/shared/synthese'
 
 const cal: CalendrierEdt = {
   debutAnnee: '2026-09-01',
@@ -45,5 +45,19 @@ describe('synthèses', () => {
     const w = parSemaine(l, '2026-11-16', '2026-12-01')
     expect(w.map((x) => [x.lundi, x.total])).toEqual([['2026-11-16', 2], ['2026-11-23', 0], ['2026-11-30', 1]])
     expect(partBien(g.travail)).toBeCloseTo(2 / 3)
+  })
+
+  it('absences : comptées à part, hors répartitions', () => {
+    const absent = { ...s('2026-11-18', 1, 1), id: 'abs', absent: true, ras: false } as Saisie
+    const g = global([s('2026-11-16', 3, 2), absent])
+    expect(g).toMatchObject({ total: 1, absences: 1, travail: { 1: 0, 2: 0, 3: 1 }, comportement: { 1: 0, 2: 1, 3: 0 } })
+    expect(parSemaine([absent], '2026-11-16', '2026-11-20')[0]).toMatchObject({ total: 0, absences: 1 })
+  })
+
+  it('étiquettes négatives : nouvelles (Moyen, Difficile) et anciennes', () => {
+    expect(estNegative('Bavardages')).toBe(true)
+    expect(estNegative('Insolence')).toBe(true)
+    expect(estNegative("Pas d'investissement")).toBe(true)
+    expect(estNegative('Calme')).toBe(false)
   })
 })

@@ -1,9 +1,9 @@
-import { Check, MessageSquare, Pencil, Target } from 'lucide-react'
+import { Check, MessageSquare, Pencil, Target, UserX } from 'lucide-react'
 import { useState } from 'react'
 import { COULEUR, ICONE, Pastille, Visage } from '../../composants/Niveau'
 import { Alerte, Bouton, cx, message } from '../../composants/ui'
 import type { Fiche } from '../../shared/fiches'
-import { ETIQUETTES, NIVEAUX, niveau, tendance, type Champ, type Niveau, type Saisie } from '../../shared/saisies'
+import { etiquettesDuNiveau, NIVEAUX, niveau, tendance, type Champ, type Niveau, type Saisie } from '../../shared/saisies'
 import type { EleveRef } from '../../shared/types'
 import type { Contexte } from './EspaceProf'
 
@@ -19,6 +19,13 @@ const Icone = ({ n }: { n: Niveau }) => {
 const Ras = () => (
   <div className="flex items-center gap-1 text-sm font-medium"><Visage n={1} /> RAS</div>
 )
+const Absent = () => (
+  <div className="flex items-center gap-1 text-sm font-medium text-slate-600">
+    <span className="inline-flex size-5 items-center justify-center rounded-full bg-slate-500 text-white"><UserX className="size-3.5" strokeWidth={2.4} /></span> Absent
+  </div>
+)
+/** Résumé d'une saisie, quel que soit son type. */
+const Detail = ({ s }: { s: Saisie }) => (s.absent ? <Absent /> : s.ras ? <Ras /> : <Resume s={s} />)
 
 interface Props {
   fiche: Fiche
@@ -59,12 +66,15 @@ export function CarteEleve(p: Props) {
   const proposees = (c: Champ): readonly string[] => {
     const n = niveaux[c]
     if (!n) return []
-    return n === 1 ? ETIQUETTES[c].positives : ETIQUETTES[c].negatives
+    return etiquettesDuNiveau(c, n)
   }
 
-  async function enregistrer(ras: boolean) {
-    const t = ras ? 1 : travail
-    const c = ras ? 1 : comportement
+  async function enregistrer(mode: 'saisie' | 'ras' | 'absent') {
+    const ras = mode === 'ras'
+    const absent = mode === 'absent'
+    const simple = ras || absent
+    const t = simple ? 1 : travail
+    const c = simple ? 1 : comportement
     if (!t || !c) return
     const visibles = new Set([...proposees('travail'), ...proposees('comportement')])
     const s: Saisie = {
@@ -79,17 +89,18 @@ export function CarteEleve(p: Props) {
       fin: p.contexte.fin,
       travail: t,
       comportement: c,
-      etiquettes: ras ? [] : etiquettes.filter((e) => visibles.has(e)),
-      remarque: ras ? '' : remarque.trim(),
+      etiquettes: simple ? [] : etiquettes.filter((e) => visibles.has(e)),
+      remarque: simple ? '' : remarque.trim(),
       ras,
+      ...(absent ? { absent: true } : {}),
       le: new Date().toISOString()
     }
     setOccupe(true)
     setErreur(null)
     try {
       await p.onSauver(s)
-      setTravail(s.travail)
-      setComportement(s.comportement)
+      setTravail(absent ? null : s.travail)
+      setComportement(absent ? null : s.comportement)
       setEtiquettes(s.etiquettes)
       setRemarque(s.remarque)
       setEdition(false)
@@ -118,7 +129,7 @@ export function CarteEleve(p: Props) {
   }
 
   return (
-    <article className={cx('rounded-2xl border bg-white p-3 shadow-sm', existante && !edition ? 'border-emerald-200' : 'border-slate-200')}>
+    <article className={cx('rounded-2xl border bg-white p-3 shadow-sm', existante && !edition ? (existante.absent ? 'border-slate-300 bg-slate-50' : 'border-emerald-200') : 'border-slate-200')}>
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate font-semibold">
@@ -138,7 +149,7 @@ export function CarteEleve(p: Props) {
                 <span className="text-xs text-slate-500">
                   {new Date(`${s.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · {h(s.debut)}
                 </span>
-                {s.ras ? <Ras /> : <Resume s={s} />}
+                <Detail s={s} />
               </li>
             ))}
           </ul>
@@ -152,12 +163,18 @@ export function CarteEleve(p: Props) {
       )}
 
       {existante && !edition ? (
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2">
+        <div className={cx('mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-2', existante.absent ? 'bg-slate-200/70' : 'bg-emerald-50')}>
           <div className="min-w-0 text-sm">
-            <div className="flex items-center gap-1 font-medium text-emerald-800">
-              <Check className="size-4" /> {existante.ras ? 'RAS' : 'Enregistré'}
-            </div>
-            {!existante.ras && <Resume s={existante} />}
+            {existante.absent ? (
+              <Absent />
+            ) : (
+              <>
+                <div className="flex items-center gap-1 font-medium text-emerald-800">
+                  <Check className="size-4" /> {existante.ras ? 'RAS' : 'Enregistré'}
+                </div>
+                {!existante.ras && <Resume s={existante} />}
+              </>
+            )}
           </div>
           <Bouton variante="secondaire" className="shrink-0 !min-h-10 !px-3 text-sm" onClick={() => setEdition(true)}>
             <Pencil className="size-3.5" /> Modifier
@@ -210,27 +227,32 @@ export function CarteEleve(p: Props) {
             </div>
           ))}
 
-          {voirPhrase ? (
-            <input
-              value={remarque}
-              onChange={(e) => setRemarque(e.target.value)}
-              maxLength={200}
-              placeholder="Une phrase (facultatif)"
-              aria-label="Remarque"
-              className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base focus:border-encre focus:outline-none focus:ring-2 focus:ring-encre/20"
-            />
-          ) : (
-            <button onClick={() => setVoirPhrase(true)} className="flex min-h-9 items-center gap-1 text-sm text-encre">
-              <MessageSquare className="size-3.5" /> Ajouter une phrase
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {voirPhrase ? (
+              <input
+                value={remarque}
+                onChange={(e) => setRemarque(e.target.value)}
+                maxLength={200}
+                placeholder="Une phrase (facultatif)"
+                aria-label="Remarque"
+                className="block min-h-11 w-full min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-base focus:border-encre focus:outline-none focus:ring-2 focus:ring-encre/20"
+              />
+            ) : (
+              <button onClick={() => setVoirPhrase(true)} className="flex min-h-9 flex-1 items-center gap-1 text-sm text-encre">
+                <MessageSquare className="size-3.5" /> Ajouter une phrase
+              </button>
+            )}
+            <Bouton variante="secondaire" occupe={occupe} onClick={() => void enregistrer('absent')} className="shrink-0 !min-h-11 !px-3 text-sm !text-slate-700">
+              <UserX className="size-4" /> Absent
+            </Bouton>
+          </div>
 
           {erreur && <Alerte type="erreur">{erreur}</Alerte>}
           <div className="grid grid-cols-2 gap-2">
-            <Bouton variante="secondaire" occupe={occupe} onClick={() => void enregistrer(true)} className="!border-emerald-500 !text-emerald-800">
+            <Bouton variante="secondaire" occupe={occupe} onClick={() => void enregistrer('ras')} className="!border-emerald-500 !text-emerald-800">
               <Visage n={1} /> RAS
             </Bouton>
-            <Bouton occupe={occupe} disabled={!travail || !comportement} onClick={() => void enregistrer(false)}>
+            <Bouton occupe={occupe} disabled={!travail || !comportement} onClick={() => void enregistrer('saisie')}>
               <Check className="size-4" /> Enregistrer
             </Bouton>
           </div>
@@ -249,7 +271,7 @@ export function CarteEleve(p: Props) {
             Aujourd'hui · {autres.length}
             <span className="flex gap-0.5">
               {autres.map((s) => (
-                <span key={s.id} className={cx('size-2 rounded-full', niveau(Math.max(s.travail, s.comportement) as Niveau).couleur)} />
+                <span key={s.id} className={cx('size-2 rounded-full', s.absent ? 'bg-slate-400' : niveau(Math.max(s.travail, s.comportement) as Niveau).couleur)} />
               ))}
             </span>
           </button>
@@ -260,7 +282,7 @@ export function CarteEleve(p: Props) {
                   <div className="text-xs text-slate-500">
                     {h(s.debut)} · {s.matiere.toLowerCase()} · {s.profId === p.profId ? 'vous' : p.nomProf(s.profId)}
                   </div>
-                  {s.ras ? <Ras /> : <Resume s={s} />}
+                  <Detail s={s} />
                 </li>
               ))}
             </ul>

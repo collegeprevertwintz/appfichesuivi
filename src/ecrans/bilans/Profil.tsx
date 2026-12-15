@@ -96,7 +96,7 @@ export function Profil({ cle, referentiel: ref, fiches, eleve, etablissement, on
 
       {saisies && saisies.length > 0 && (
         <>
-          <Carte titre={`Progression · ${g.total} cours renseignés`}>
+          <Carte titre={`Progression · ${g.total} cours renseignés${g.absences ? ` · ${g.absences} absence${g.absences > 1 ? 's' : ''}` : ''}`}>
             <div className="mb-4 grid gap-3 sm:grid-cols-2">
               <BarreRepartition r={g.travail} libelle="Travail (année)" />
               <BarreRepartition r={g.comportement} libelle="Comportement (année)" />
@@ -140,7 +140,11 @@ export function Profil({ cle, referentiel: ref, fiches, eleve, etablissement, on
                     <span className="tabular-nums text-slate-500">{h(s.debut)}</span>
                     <span>{capital(s.matiere)}</span>
                     <span className="text-slate-500">{nomProf.get(s.profId) ?? 'Professeur'}</span>
-                    <span className="flex gap-1"><Pastille n={s.travail} champ="Travail" /><Pastille n={s.comportement} champ="Comportement" /></span>
+                    {s.absent ? (
+                      <span className="font-medium text-slate-600">Absent</span>
+                    ) : (
+                      <span className="flex gap-1"><Pastille n={s.travail} champ="Travail" /><Pastille n={s.comportement} champ="Comportement" /></span>
+                    )}
                     {s.ras && <span className="text-emerald-700">RAS</span>}
                   </div>
                   {(s.etiquettes.length > 0 || s.remarque) && (

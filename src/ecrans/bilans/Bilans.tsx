@@ -87,9 +87,15 @@ export function BilanHebdo({ etablissement, eleve, fiche, saisies, lundi, remarq
                   <td className="py-1 pr-2 align-top">{nouveauJour ? `${capital(JOURS[jourSemaine(s.date)])} ${dateCourte(s.date)}` : ''}</td>
                   <td className="py-1 pr-2 align-top tabular-nums">{h(s.debut)}</td>
                   <td className="py-1 pr-2 align-top">{capital(s.matiere)}</td>
-                  <td className="py-1 pr-2 align-top"><Niv n={s.travail} /></td>
-                  <td className="py-1 pr-2 align-top"><Niv n={s.comportement} /></td>
-                  <td className="py-1 align-top text-slate-700">{s.ras ? 'RAS' : obs}</td>
+                  {s.absent ? (
+                    <td colSpan={3} className="py-1 align-top font-medium text-slate-600">Absent</td>
+                  ) : (
+                    <>
+                      <td className="py-1 pr-2 align-top"><Niv n={s.travail} /></td>
+                      <td className="py-1 pr-2 align-top"><Niv n={s.comportement} /></td>
+                      <td className="py-1 align-top text-slate-700">{s.ras ? 'RAS' : obs}</td>
+                    </>
+                  )}
                 </tr>
               )
             })}
@@ -99,12 +105,13 @@ export function BilanHebdo({ etablissement, eleve, fiche, saisies, lundi, remarq
         <p className="py-6 text-center text-slate-500">Aucune saisie cette semaine.</p>
       )}
 
-      {l.length > 0 && (
+      {g.total > 0 && (
         <div className="garder-ensemble mt-4 grid grid-cols-2 gap-4 rounded-lg bg-slate-50 p-3">
           <BarreRepartition r={g.travail} libelle={`Travail (${g.total} cours)`} />
           <BarreRepartition r={g.comportement} libelle={`Comportement (${g.total} cours)`} />
         </div>
       )}
+      {g.absences > 0 && <p className="mt-2 text-sm text-slate-600">Absent à {g.absences} cours cette semaine.</p>}
 
       <div className="garder-ensemble mt-6 grid grid-cols-3 gap-3">
         {['Signature des responsables légaux', "Signature de l'élève", 'Visa du professeur principal ou du CPE'].map((t) => (
@@ -138,7 +145,7 @@ export function BilanAnnuel({ etablissement, eleve, fiches, saisies, debut, fin 
       <div className="garder-ensemble mt-3 grid grid-cols-[8rem_1fr] gap-4 rounded-lg bg-slate-50 p-3">
         <div>
           <div className="text-2xl font-bold text-encre tabular-nums">{g.total}</div>
-          <div className="text-xs text-slate-600">cours renseignés, dont {g.ras} RAS</div>
+          <div className="text-xs text-slate-600">cours renseignés, dont {g.ras} RAS{g.absences > 0 && `, et ${g.absences} absence${g.absences > 1 ? 's' : ''}`}</div>
         </div>
         <div className="space-y-2">
           <BarreRepartition r={g.travail} libelle="Travail" />
@@ -197,7 +204,7 @@ function Tableau({ titre, lignes }: { titre: string; lignes: ReturnType<typeof g
           </tr>
         </thead>
         <tbody>
-          {lignes.map((x) => (
+          {lignes.filter((x) => x.total).map((x) => (
             <tr key={x.cle} className="border-t border-slate-100">
               <td className="py-0.5 pr-2 first-letter:uppercase">{x.cle}</td>
               <td className="py-0.5 pr-2 text-right tabular-nums">{x.total}</td>
