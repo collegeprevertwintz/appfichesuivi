@@ -6,7 +6,8 @@ import { Bouton } from '../../composants/ui'
 import { ajouterJours, JOURS, jourSemaine } from '../../shared/edt'
 import type { Fiche } from '../../shared/fiches'
 import type { Saisie } from '../../shared/saisies'
-import { chronologique, dateCourte, estNegative, global, grouperPar, parSemaine } from '../../shared/synthese'
+import { useEstNegative } from '../../lib/etiquettes'
+import { chronologique, dateCourte, global, grouperPar, parSemaine } from '../../shared/synthese'
 import type { EleveRef } from '../../shared/types'
 
 const h = (x: string) => x.replace(':', 'h')
@@ -124,6 +125,7 @@ export function BilanHebdo({ etablissement, eleve, fiche, saisies, lundi, remarq
 
 /** Bilan de l'année d'un élève (archive avant la purge). */
 export function BilanAnnuel({ etablissement, eleve, fiches, saisies, debut, fin }: { etablissement: string | null; eleve: EleveRef; fiches: Fiche[]; saisies: Saisie[]; debut: string; fin: string }) {
+  const estNegative = useEstNegative()
   const l = chronologique(saisies.filter((s) => s.eleveId === eleve.id))
   const g = global(l)
   const premiere = l[0]?.date ?? fiches.map((f) => f.debut).sort()[0] ?? debut

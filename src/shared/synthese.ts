@@ -1,6 +1,7 @@
 /** Calculs des synthèses (période, répartitions, regroupements). Fonctions pures, testées. */
 import { ajouterJours, lundiDe, type CalendrierEdt } from './edt'
-import { ANCIENNES_NEGATIVES, ETIQUETTES, type Niveau, type Saisie } from './saisies'
+import { classeur, etiquettesParDefaut } from './etiquettes'
+import type { Niveau, Saisie } from './saisies'
 
 export type TypePeriode = 'jour' | 'semaine' | 'mois' | 'periode' | 'annee'
 
@@ -106,15 +107,8 @@ export function grouperPar(saisies: Saisie[], cle: (s: Saisie) => string): Group
 
 export const global = (saisies: Saisie[]) => regrouper(saisies, 'tout')
 
-/** Étiquettes classées : difficultés d'abord, puis points positifs. */
-const NEGATIVES = new Set<string>([
-  ...ETIQUETTES.travail.moyennes,
-  ...ETIQUETTES.travail.difficiles,
-  ...ETIQUETTES.comportement.moyennes,
-  ...ETIQUETTES.comportement.difficiles,
-  ...ANCIENNES_NEGATIVES
-])
-export const estNegative = (e: string) => NEGATIVES.has(e)
+/** Classement des étiquettes avec la liste d'origine (les écrans utilisent celle réglée par la direction). */
+export const estNegative = classeur(etiquettesParDefaut())
 
 /** Une semaine de l'évolution d'un élève. */
 export interface Semaine {

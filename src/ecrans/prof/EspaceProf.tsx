@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alerte, Bouton, Carte, cx, message } from '../../composants/ui'
 import { enregistrerSaisie, saisiesDuJour, saisiesDuProf, supprimerSaisie } from '../../lib/saisies'
 import type { Session } from '../../lib/session'
+import { FournisseurEtiquettes } from '../../lib/etiquettes'
 import { useDonnees } from '../../lib/useDonnees'
 import { ajouterJours, enMinutes, jourSansCours, type SeanceDuJour } from '../../shared/edt'
 import { aujourdhui, AVANCE, fichesDeLaClasse, fichesDeLaSeance, publicDe, seanceAProposer, seancesDuProf, type Fiche } from '../../shared/fiches'
@@ -61,18 +62,20 @@ export function EspaceProf({ session }: { session: Session }) {
     )
 
   return (
-    <Saisies
-      cle={session.cle}
-      ref_={d.ref}
-      fiches={d.fiches.fiches}
-      prof={prof}
-      recharger={d.recharger}
-      rechargerFiches={d.rechargerFiches}
-      onChangerProf={() => {
-        ecrireProf(null)
-        setProfId(null)
-      }}
-    />
+    <FournisseurEtiquettes valeur={d.etiquettes}>
+      <Saisies
+        cle={session.cle}
+        ref_={d.ref}
+        fiches={d.fiches.fiches}
+        prof={prof}
+        recharger={d.recharger}
+        rechargerFiches={d.rechargerFiches}
+        onChangerProf={() => {
+          ecrireProf(null)
+          setProfId(null)
+        }}
+      />
+    </FournisseurEtiquettes>
   )
 }
 

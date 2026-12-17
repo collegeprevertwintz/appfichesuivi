@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { COULEUR, ICONE, Pastille, Visage } from '../../composants/Niveau'
 import { Alerte, Bouton, cx, message } from '../../composants/ui'
 import type { Fiche } from '../../shared/fiches'
-import { etiquettesDuNiveau, NIVEAUX, niveau, tendance, type Champ, type Niveau, type Saisie } from '../../shared/saisies'
+import { useEtiquettes } from '../../lib/etiquettes'
+import { proposees as etiquettesProposees } from '../../shared/etiquettes'
+import { NIVEAUX, niveau, tendance, type Champ, type Niveau, type Saisie } from '../../shared/saisies'
 import type { EleveRef } from '../../shared/types'
 import type { Contexte } from './EspaceProf'
 
@@ -46,6 +48,7 @@ interface Props {
 /** Un élève suivi : tendance, saisie en quelques touches, remarques du jour des collègues. */
 export function CarteEleve(p: Props) {
   const { eleve, fiche, existante } = p
+  const parametres = useEtiquettes()
   const [edition, setEdition] = useState(!existante)
   const [travail, setTravail] = useState<Niveau | null>(existante?.travail ?? null)
   const [comportement, setComportement] = useState<Niveau | null>(existante?.comportement ?? null)
@@ -66,7 +69,7 @@ export function CarteEleve(p: Props) {
   const proposees = (c: Champ): readonly string[] => {
     const n = niveaux[c]
     if (!n) return []
-    return etiquettesDuNiveau(c, n)
+    return etiquettesProposees(parametres, c, n)
   }
 
   async function enregistrer(mode: 'saisie' | 'ras' | 'absent') {

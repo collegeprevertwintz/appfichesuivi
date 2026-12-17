@@ -37,7 +37,9 @@ const ROLES: Role[] = ['gestion', 'pp', 'prof']
  */
 const BLOCS: Record<string, Role[]> = {
   referentiel: ['gestion'],
-  fiches: ['gestion', 'pp']
+  fiches: ['gestion', 'pp'],
+  /** étiquettes proposées aux professeurs, réglées par la direction */
+  etiquettes: ['gestion']
 }
 const MAX_BLOC = 4_000_000
 const MAX_SAISIE = 8_000

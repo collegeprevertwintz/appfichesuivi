@@ -5,7 +5,8 @@ import { Alerte, Bouton, Carte, cx, message } from '../../composants/ui'
 import { saisiesDeLaPeriode } from '../../lib/saisies'
 import { aujourdhui, type Fiche, type Fiches } from '../../shared/fiches'
 import type { Saisie } from '../../shared/saisies'
-import { bornes, decaler, estNegative, global, grouperPar, periodesUtiles, type TypePeriode } from '../../shared/synthese'
+import { useEstNegative } from '../../lib/etiquettes'
+import { bornes, decaler, global, grouperPar, periodesUtiles, type TypePeriode } from '../../shared/synthese'
 import type { EleveRef, Referentiel } from '../../shared/types'
 import { BilanHebdo, Impression } from './Bilans'
 import { Profil } from './Profil'
@@ -22,6 +23,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCas
 const recoupe = (f: Fiche, debut: string, fin: string) => f.debut <= fin && (!f.fin || f.fin >= debut)
 
 export function Synthese({ cle, referentiel: ref, fiches, etablissement }: { cle: CryptoKey; referentiel: Referentiel; fiches: Fiches; etablissement: string | null }) {
+  const estNegative = useEstNegative()
   const [type, setType] = useState<TypePeriode>('semaine')
   const [jour, setJour] = useState(aujourdhui())
   const [periode, setPeriode] = useState<string | undefined>(undefined)

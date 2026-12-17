@@ -111,6 +111,18 @@ describe('API', () => {
     expect((await appel('GET', 'inconnu', undefined, prof)).statut).toBe(404)
   })
 
+  it('étiquettes : réglées par la direction seulement, lues par tous', async () => {
+    const dir = ((await connexion('gestion', 'direction-secrete')).rep.corps as any).jeton
+    await appel('PUT', 'role', { role: 'pp', secret: await role('delegues-pp', cle) }, dir)
+    const pp = ((await connexion('pp', 'delegues-pp')).rep.corps as any).jeton
+    const prof = ((await connexion('prof', 'profs2026')).rep.corps as any).jeton
+    expect((await appel('GET', 'etiquettes', undefined, prof)).corps).toEqual({ version: 0, donnees: null })
+    expect((await appel('PUT', 'etiquettes', { version: 0, donnees: 'e1' }, prof)).statut).toBe(403)
+    expect((await appel('PUT', 'etiquettes', { version: 0, donnees: 'e1' }, pp)).statut).toBe(403)
+    expect((await appel('PUT', 'etiquettes', { version: 0, donnees: 'e1' }, dir)).corps).toEqual({ version: 1 })
+    expect((await appel('GET', 'etiquettes', undefined, prof)).corps).toEqual({ version: 1, donnees: 'e1' })
+  })
+
   it("saisies : les professeurs n'écrivent que le jour même ; lecture du jour, de leur historique, et tout pour la direction", async () => {
     const prof = ((await connexion('prof', 'profs2026')).rep.corps as any).jeton
     const dir = ((await connexion('gestion', 'direction-secrete')).rep.corps as any).jeton
